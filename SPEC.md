@@ -2,7 +2,7 @@
 
 **Version:** 1.1  
 **License:** MIT  
-**Repo:** github.com/tessak22/quiver  
+**Repo:** github.com/built-for-devs/quiver  
 **Deploy target:** Vercel  
 **April 2026**
 
@@ -657,4 +657,4 @@ A team should be able to:
 
 ---
 
-*Quiver - github.com/tessak22/quiver - MIT License*
+*Quiver - github.com/built-for-devs/quiver - MIT License*
