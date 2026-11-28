@@ -16,10 +16,9 @@ Fill in the root `.env` with your development credentials. Keep `NEXT_PUBLIC_APP
 ```bash
 npx prisma migrate deploy
 npx prisma generate
-npm run dev
 ```
 
-Open `http://localhost:3000/login`, create the first account, then complete onboarding. `migrate deploy` applies the existing migrations without creating a new one or requiring a shadow database.
+`migrate deploy` applies the existing migrations without creating a new one or requiring a shadow database. Check the [Supabase Data API grants](README.md#supabase-data-api-grants), then run `npm run dev`. Open `http://localhost:3000/login`, click **Create account**, and complete onboarding.
 
 ---
 

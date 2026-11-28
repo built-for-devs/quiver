@@ -53,9 +53,20 @@ You'll need a [Supabase](https://supabase.com) project (Postgres and Auth), an [
    npm ci
    npx prisma migrate deploy
    ```
-4. Open `/login`. Choose **Create the first account**, use a password of at least 12 characters, and complete onboarding to create the first product-context version. This account becomes the admin. Create it before sharing the deployment URL; subsequent users need an invitation.
+4. Check the [Supabase Data API grants](#supabase-data-api-grants) before your first sign-in.
+5. Open `/login`. Enter your email and a password of at least 12 characters, then click **Create account**. Complete onboarding to create the first product-context version. This account becomes the admin. Create it before sharing the deployment URL; subsequent users need an invitation.
 
 If the login page only offers **Sign in** on a new deployment, verify that the Supabase project's Auth directory is empty, that the environment values all point to that same project, and that the migrations completed. For local development, see [CONTRIBUTING.md](CONTRIBUTING.md). Never commit environment files with credentials or expose the Supabase service-role key in client-side code.
+
+### Supabase Data API grants
+
+Quiver's server checks team membership and onboarding through the Supabase Data API. Without read grants, first sign-in can show **No Access** and the server logs a permission error on one of the tables. If your migrations didn't grant that access, run this in the Supabase SQL Editor after applying them:
+
+```sql
+grant select on table public.team_members, public.context_versions to service_role;
+```
+
+Grant only `SELECT` to the server's `service_role`; don't grant access to `anon` or `authenticated` to work around this error. If you saw **No Access**, reload the app after fixing the grants to continue onboarding; don't create a second account.
 
 ### Environment variables
 
@@ -64,7 +75,7 @@ Copy [`.env.example`](.env.example) to a gitignored root `.env` for local work, 
 | Variable | Required | Purpose |
 |---|---|---|
 | `DATABASE_URL` | Yes | Pooled Postgres connection string for the app. |
-| `DIRECT_URL` | Yes | Direct Postgres connection for Prisma migrations. |
+| `DIRECT_URL` | Yes | Prisma migration connection: Supabase **Direct connection** (IPv6 by default), or the [**Session pooler**](https://supabase.com/docs/guides/database/connecting-to-postgres#pooler-session-mode) on port 5432 from an IPv4-only network. Do not use the transaction pooler for this variable. |
 | `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Supabase public/anon key. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Server-only service-role key. Never expose it to clients. |
