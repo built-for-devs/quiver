@@ -4,7 +4,7 @@
 
 Quiver is an open-source, self-hosted **agentic developer marketing system** for technical founders and teams building developer tools. It connects product context, customer research, campaigns, content, and results, so the next piece of work starts with what your team knows—not another empty chat. Work in the web app or through MCP-compatible clients; keep the history and decisions in Quiver.
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ftessak22%2Fquiver&env=DATABASE_URL,DIRECT_URL,NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,ANTHROPIC_API_KEY,NEXT_PUBLIC_APP_URL,QUIVER_SHARE_SECRET,CRON_SECRET,MCP_AUTH_SECRET)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fbuilt-for-devs%2Fquiver&env=DATABASE_URL,DIRECT_URL,NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,ANTHROPIC_API_KEY,NEXT_PUBLIC_APP_URL,QUIVER_SHARE_SECRET,CRON_SECRET,MCP_AUTH_SECRET)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **Choose your path:** [Self-host this repository](#self-hosting) · [Use hosted Quiver](https://www.quivergtm.dev/) · [Contribute](CONTRIBUTING.md)
@@ -46,25 +46,36 @@ This repository is the **MIT-licensed, single-team deployment**. You operate the
 
 You'll need a [Supabase](https://supabase.com) project (Postgres and Auth), an [Anthropic API key](https://console.anthropic.com/settings/keys), and a Vercel project. The deploy button creates a deployment, but **you still need to configure the services and run the database migrations**.
 
-1. Fork this repository. Create a Supabase project and collect its connection strings, project URL, and API keys.
-2. Generate a share-link secret with `openssl rand -base64 32`. Set the [environment variables](#environment-variables) on your Vercel project; configure Supabase Auth for your deployment URL.
-3. Use the **Deploy with Vercel** button above, or import your fork into Vercel. Set `NEXT_PUBLIC_APP_URL` to your actual deployment URL.
-4. From your checked-out fork with `DATABASE_URL` and `DIRECT_URL` configured, apply the schema:
+1. Fork this repository and create a **dedicated** Supabase project. Quiver uses the first account in that project's Auth directory to bootstrap the workspace; don't reuse a project that already has users.
+2. Use the **Deploy with Vercel** button above, or import your fork into Vercel. Set the [environment variables](#environment-variables) for Production, using your actual deployment URL for `NEXT_PUBLIC_APP_URL`. Run `openssl rand -base64 32` separately for each of `QUIVER_SHARE_SECRET`, `CRON_SECRET`, and `MCP_AUTH_SECRET`.
+3. In Supabase Auth URL Configuration, set **Site URL** to your deployment URL. From a local checkout with `DATABASE_URL` and `DIRECT_URL` set for that Supabase project (in your shell or a gitignored root `.env`), apply the checked-in migrations:
    ```bash
+   npm ci
    npx prisma migrate deploy
    ```
-5. Open the deployment. A fresh install offers **Create the first account** on the login screen — that account becomes the admin. Complete onboarding to create the first product-context version.
+4. Check the [Supabase Data API grants](#supabase-data-api-grants) before your first sign-in.
+5. Open `/login`. Enter your email and a password of at least 12 characters, then click **Create account**. Complete onboarding to create the first product-context version. This account becomes the admin. Create it before sharing the deployment URL; subsequent users need an invitation.
 
-For local development, see [CONTRIBUTING.md](CONTRIBUTING.md). Don't commit `.env.local` or expose the Supabase service-role key in client-side code.
+If the login page only offers **Sign in** on a new deployment, verify that the Supabase project's Auth directory is empty, that the environment values all point to that same project, and that the migrations completed. For local development, see [CONTRIBUTING.md](CONTRIBUTING.md). Never commit environment files with credentials or expose the Supabase service-role key in client-side code.
+
+### Supabase Data API grants
+
+Quiver's server checks team membership and onboarding through the Supabase Data API. Without read grants, first sign-in can show **No Access** and the server logs a permission error on one of the tables. If your migrations didn't grant that access, run this in the Supabase SQL Editor after applying them:
+
+```sql
+grant select on table public.team_members, public.context_versions to service_role;
+```
+
+Grant only `SELECT` to the server's `service_role`; don't grant access to `anon` or `authenticated` to work around this error. If you saw **No Access**, reload the app after fixing the grants to continue onboarding; don't create a second account.
 
 ### Environment variables
 
-Copy [`.env.example`](.env.example) to `.env.local` for local work, or set the same keys in Vercel. The example file explains where to obtain each value.
+Copy [`.env.example`](.env.example) to a gitignored root `.env` for local work, or set the same keys in Vercel. The root `.env` is read by both Next.js and the Prisma CLI. The example file explains where to obtain each value.
 
 | Variable | Required | Purpose |
 |---|---|---|
 | `DATABASE_URL` | Yes | Pooled Postgres connection string for the app. |
-| `DIRECT_URL` | Yes | Direct Postgres connection for Prisma migrations. |
+| `DIRECT_URL` | Yes | Prisma migration connection: Supabase **Direct connection** (IPv6 by default), or the [**Session pooler**](https://supabase.com/docs/guides/database/connecting-to-postgres#pooler-session-mode) on port 5432 from an IPv4-only network. Do not use the transaction pooler for this variable. |
 | `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Supabase public/anon key. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Server-only service-role key. Never expose it to clients. |
