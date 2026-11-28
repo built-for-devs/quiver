@@ -2,28 +2,23 @@
 
 ## Local Dev Setup
 
+Use a recent Node.js LTS release and a dedicated, non-production Supabase project with no existing Auth users. The [environment variable reference](README.md#environment-variables) explains the required database, Supabase, and Anthropic credentials.
+
 ```bash
-# 1. Clone the repo
-git clone https://github.com/tessak22/quiver.git
+git clone https://github.com/built-for-devs/quiver.git
 cd quiver
-
-# 2. Install dependencies
-npm install
-
-# 3. Set up environment
-cp .env.example .env.local
-# Fill in all values — see README.md for where to find each one
-
-# 4. Create a Supabase project and add the connection strings to .env.local
-
-# 5. Run Prisma migration
-npx prisma migrate dev
-
-# 6. Start the dev server
-npm run dev
+npm ci
+cp .env.example .env
 ```
 
-The app runs at `http://localhost:3000`. On first visit, the onboarding wizard starts automatically.
+Fill in the root `.env` with your development credentials. Keep `NEXT_PUBLIC_APP_URL=http://localhost:3000` and use the same URL as the **Site URL** in Supabase Auth. Prisma does not load `.env.local` automatically; use `.env` for values that both the app and migrations need.
+
+```bash
+npx prisma migrate deploy
+npx prisma generate
+```
+
+`migrate deploy` applies the existing migrations without creating a new one or requiring a shadow database. Check the [Supabase Data API grants](README.md#supabase-data-api-grants), then run `npm run dev`. Open `http://localhost:3000/login`, click **Create account**, and complete onboarding.
 
 ---
 
