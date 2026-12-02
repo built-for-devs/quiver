@@ -63,20 +63,51 @@ describe('validateIntegration', () => {
     expect(validateIntegration('crm', 'attio', { key: 'sk_live_abcdefghijklmnop' }).ok).toBe(false);
   });
 
-  it('accepts long real field names and refuses token-shaped values', () => {
-    for (const name of ['hs_latest_sequence_enrolled_date', 'properties.hs_analytics_first_touch_converting_campaign', 'custom_field_lifecycle_stage_entered_at_2024', 'Lifecycle Stage Entered Date And Time Of Last Change']) {
+  it('accepts real field names and object ids', () => {
+    for (const name of [
+      'hs_latest_sequence_enrolled_date',
+      'hs_analytics_first_touch_converting_campaign',
+      'properties.hs_analytics_first_touch_converting_campaign',
+      'custom_field_lifecycle_stage_entered_at_2024',
+      'Lifecycle Stage Entered Date And Time Of Last Change',
+      'LeadScoreVersion2ForEnterpriseAccounts',
+      'CustomerLifetimeValue2024Quarter3',
+      'Q3FY2024ForecastCategoryNameLong',
+      'address1line2street3unit4city5',
+      'Annual_Contract_Value_Renewal_Forecast__c',
+      'price_1MoBy5LkdIwHu7ixZhnattbh',
+      'prod_NWjs8kKbJWmuuc',
+      'cus_NffrFeUfNV2Hib',
+      'sub_1MowQVLkdIwHu7ixeRlqHVzs',
+      'pi_3MtwBwLkdIwHu7ix28a3tqPa',
+      'ch_3MmlLrLkdIwHu7ix0snN0B15',
+      'in_1MtHbELkdIwHu7ixl4OzzPMv',
+    ]) {
       expect(looksLikeSecret(name), name).toBe(false);
       expect(validateIntegration('crm', 'hubspot', { stage: name }).ok, name).toBe(true);
     }
+  });
+
+  it('refuses keys, tokens and webhook URLs', () => {
     for (const token of [
       'sk_live_abcdefghijklmnop',
-      'xoxb-1234567890-abcdefghij',
+      'sk_test_51MoBy5LkdIwHu7ix',
       'ghp_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8',
       'github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyz',
+      'xoxb-1234567890-abcdefghij',
       'AKIAIOSFODNN7EXAMPLE',
+      'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+      'dGhpcyBpcyBhIGxvbmcgYmFzZTY0IHNlY3JldCBrZXkgdmFsdWU+Lw==',
+      // Webhook-shaped URLs are built here, so no webhook literal is committed.
+      ['https://hooks.slack.com', 'services', 'T0000', 'B0000', 'x'.repeat(8)].join('/'),
+      ['hooks.slack.com', 'services', 'T1111', 'B1111', 'y'.repeat(8)].join('/'),
       'Bearer abc.def.ghi',
       'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc',
+      '123e4567-e89b-12d3-a456-426614174000',
       'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3z',
+      'xkqzjvbnwmplrtsdfghcxzqk',
+      'QWXZKJVBNMPLRTSDFGHCXZQK',
+      '839472938472938472938472',
     ]) {
       expect(looksLikeSecret(token), token).toBe(true);
     }

@@ -76,19 +76,55 @@ export function parseIntegrations(stored: unknown): IntegrationsConfig {
 
 /** Known credential prefixes: Stripe-style keys, Slack and GitHub tokens, AWS key ids, bearer headers, JWTs. */
 const TOKEN_PREFIX = /^(?:(?:sk|pk|rk)_(?:live|test)_|xox[abprs][-_]|gh[pousr]_|github_pat_|AKIA[0-9A-Z]{12}|bearer\s|eyJ[A-Za-z0-9_-]+\.)/i;
+const SLACK_WEBHOOK = /hooks\.slack\.com\/services\//i;
+const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
+
+/** Field names and object ids that are never credentials. */
+const STRIPE_OBJECT_ID = /^(?:price|prod|cus|sub|pi|ch|in|pm|si|ii|txn|re|evt|acct|seti|src|card|cs)_[A-Za-z0-9]+$/;
+const HUBSPOT_FIELD = /^hs_[a-z0-9_]+$/;
+const SALESFORCE_FIELD = /__c$/i;
+
+/** Pieces are split on these; `/`, `+` and `=` stay inside a piece, as in base64 keys. */
+const PIECE_SEPARATORS = /[\s_.:-]+/;
+/** A piece shorter than this is too short to judge. */
+const MIN_JUDGED_PIECE = 20;
+/** A judged piece is a credential when less than this share of it reads as words. */
+const MIN_WORDY_SHARE = 0.7;
+
+/** camelCase words, upper-case runs and digit groups. Anything else (`/`, `+`, `=`) is not a token. */
+const TOKEN = /[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+/g;
+
+function isWordy(token: string): boolean {
+  if (/^[0-9]+$/.test(token)) return token.length <= 4;
+  if (/^[A-Z]+$/.test(token)) return token.length <= 4;
+  const lower = token.toLowerCase();
+  if (lower.length < 3 || !/[aeiouy]/.test(lower)) return false;
+  // Words have no long consonant runs ("strength" has four).
+  return !/[^aeiouy]{5,}/.test(lower);
+}
+
+/** How much of a piece reads as words, digit groups and short acronyms: 0 to 1. */
+export function wordyShare(piece: string): number {
+  let wordy = 0;
+  for (const match of Array.from(piece.matchAll(TOKEN))) if (isWordy(match[0])) wordy += match[0].length;
+  return piece.length === 0 ? 1 : wordy / piece.length;
+}
 
 /**
- * Whether a mapping value looks like a key or token rather than a field
- * name. A known credential prefix, or a long unbroken run (24+ characters,
- * no spaces or dots) that mixes upper case, lower case and digits, the way
- * generated tokens do. Field names are words joined by `_`, `-` or `.`, so
- * long ones such as `hs_latest_sequence_enrolled_date` pass.
+ * Whether a mapping value looks like a key, token or secret URL rather than a
+ * field name or object id:
+ *   - a known credential prefix, a Slack webhook URL or a UUID; else
+ *   - not a Stripe object id, HubSpot `hs_` field or Salesforce `__c` field;
+ *     and some piece (split on spaces, `_`, `-`, `.`, `:`) of 20+ characters
+ *     reads less than 70% as words (`wordyShare`). Field names, including
+ *     camelCase ones with digits such as `LeadScoreVersion2ForEnterpriseAccounts`,
+ *     read as words; generated keys, including base64 with `/` and `+`, do not.
  */
 export function looksLikeSecret(value: string): boolean {
   const v = value.trim();
-  if (TOKEN_PREFIX.test(v)) return true;
-  if (v.length < 24 || /[\s.]/.test(v)) return false;
-  return /[a-z]/.test(v) && /[A-Z]/.test(v) && /[0-9]/.test(v) && /^[A-Za-z0-9+/=_-]+$/.test(v);
+  if (TOKEN_PREFIX.test(v) || SLACK_WEBHOOK.test(v) || UUID.test(v)) return true;
+  if (STRIPE_OBJECT_ID.test(v) || HUBSPOT_FIELD.test(v) || SALESFORCE_FIELD.test(v)) return false;
+  return v.split(PIECE_SEPARATORS).some((piece) => piece.length >= MIN_JUDGED_PIECE && wordyShare(piece) < MIN_WORDY_SHARE);
 }
 
 export type IntegrationValidation = { ok: true; entry: IntegrationEntry } | { ok: false; error: string };
