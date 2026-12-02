@@ -14,7 +14,7 @@ import { text, error } from '../lib/response.js';
 export function registerDoorLimitTools(server: McpServer) {
   server.tool(
     'get_door_limits',
-    "The workspace's MCP door limits: get_skill calls per UTC day, write-tool calls per UTC day, tool calls per key per minute, and the size cap on one call's arguments, with the defaults.",
+    "The workspace's MCP door limits, with the defaults: get_skill calls per key per UTC day, write-tool calls per UTC day, run_started calls per UTC day, calls per key per minute, and the size cap on one call's arguments. Prompts and resource reads count only toward the per-minute cap. The limits are guardrails against a runaway client, not a security boundary.",
     {},
     async () => {
       try {
@@ -28,10 +28,11 @@ export function registerDoorLimitTools(server: McpServer) {
 
   server.tool(
     'set_door_limits',
-    'Change the MCP door limits for this workspace. Pass only the caps to change; reset: true goes back to the defaults. max_argument_bytes: unset, the 1,000,000-byte default applies and the tools that take a long body or transcript (save_content, save_research_entry, apply_context_update and the like) have no cap of their own; once set, the value is the cap for every tool, those included.',
+    'Change the MCP door limits for this workspace. Pass only the caps to change; reset: true goes back to the defaults. max_argument_bytes: unset, the 1,000,000-byte default applies and the tools that take a long body or transcript (save_content, save_research_entry, apply_context_update and the like) take up to 4,500,000; once set (at most 4,500,000), the value is the cap for every tool, those included. Prompts and resource reads count only toward the per-minute cap.',
     {
       get_skill_per_day: z.number().int().optional(),
       writes_per_day: z.number().int().optional(),
+      run_starts_per_day: z.number().int().optional(),
       calls_per_user_per_minute: z.number().int().optional(),
       max_argument_bytes: z.number().int().optional(),
       reset: z.boolean().optional(),

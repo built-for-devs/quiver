@@ -247,6 +247,14 @@ describe('the server wrapper and the tools', () => {
     await expect(seen.resource!(new URL('artemis://x'), {})).rejects.toThrow(/calls_per_user_per_minute|tool calls a minute/);
   });
 
+  it('the tool descriptions say prompts and resources count only toward the per-minute cap', () => {
+    const described = new Map<string, string>();
+    registerDoorLimitTools({ tool: (name: string, description: string) => described.set(name, description) } as unknown as McpServer);
+    for (const name of ['get_door_limits', 'set_door_limits']) {
+      expect(described.get(name), name).toMatch(/Prompts and resource reads count only toward the per-minute cap/);
+    }
+  });
+
   it('set_door_limits writes under the settings lock', async () => {
     const map = tools(registerDoorLimitTools);
     await call(map, 'set_door_limits', { writes_per_day: 10 });
