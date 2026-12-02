@@ -15,6 +15,7 @@
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { raiseDecision } from '@/lib/decisions/service';
+import { truncateText } from '@/lib/text';
 import { readArtifactScore, toStoredScore } from '@/lib/artifacts/score';
 import { outputTypeOverride } from '@/lib/skills/output-types';
 import { RUBRIC_ARTIFACT_TYPE } from '@/lib/artifacts/rubric';
@@ -209,8 +210,7 @@ export async function reviewWithoutScoreError(artifact: {
 const MAX_QUESTION_TITLE_CHARS = 200;
 
 function questionTitle(title: string): string {
-  const flat = title.replace(/\s+/g, ' ').trim();
-  return flat.length > MAX_QUESTION_TITLE_CHARS ? `${flat.slice(0, MAX_QUESTION_TITLE_CHARS - 1)}…` : flat;
+  return truncateText(title.replace(/\s+/g, ' ').trim(), MAX_QUESTION_TITLE_CHARS);
 }
 
 /**
@@ -239,7 +239,7 @@ export async function raiseScoreDecision(
       skill,
       artifactId: artifact.id,
       recommend: between ? undefined : 'yes',
-      reason: scoreNotes?.slice(0, 2000),
+      reason: scoreNotes === undefined ? undefined : truncateText(scoreNotes, 2000, ''),
       score: Math.min(10, route.out_of_10),
       ...(between || !skill ? {} : { action: { skill, params: { step: 'redraft', artifact_id: artifact.id } } }),
       idempotencyKey: scoreDecisionKey(artifact.id, route.outcome),

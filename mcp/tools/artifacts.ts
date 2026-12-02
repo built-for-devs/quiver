@@ -366,7 +366,7 @@ export function registerArtifactTools(server: McpServer) {
   // -----------------------------------------------------------------------
   server.tool(
     'update_artifact_status',
-    'Update the status of an artifact. When set to live, automatically creates a close-the-loop reminder. A skill deliverable (saved with skill_used or a run_id) goes to review only once it has a rubric score.',
+    "Update the status of an artifact. When set to live, automatically creates a close-the-loop reminder. A skill deliverable (saved with skill_used or a run_id) goes to review only once it has a rubric score. One scored below the rubric's low line cannot be moved to review here: redraft and rescore it, or a person moves it to review only in the Quiver app.",
     {
       artifact_id: z.string().describe('Artifact ID'),
       status: z

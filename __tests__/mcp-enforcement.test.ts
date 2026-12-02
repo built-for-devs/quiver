@@ -663,6 +663,19 @@ describe('review fixes: score decisions, redrafts and rescoring', () => {
     expect(question).toMatch(/…" as it is\?/);
   });
 
+  it('never splits an emoji when it shortens a title for the question', async () => {
+    const title = `${'T'.repeat(198)}😀😀tail`;
+    await call(tools(registerArtifactTools), 'save_artifact', { title, type: 'positioning', content: memoExample, run_id: 'run_1', score: { value: 20, max: 30 } });
+    const question = (h.raiseDecision.mock.calls[0][0] as { question: string }).question;
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(question)).toBe(false);
+  });
+
+  it('says in update_artifact_status that a below-low score goes to review only in the app', () => {
+    const described = new Map<string, string>();
+    registerArtifactTools({ tool: (name: string, description: string) => described.set(name, description) } as unknown as McpServer);
+    expect(described.get('update_artifact_status')).toMatch(/below the rubric's low line .* only in the Quiver app/);
+  });
+
   it('update_artifact reads the shape of an artifact whose run has finished', async () => {
     h.getRun.mockResolvedValue({ id: 'run_1', job: 'positioning-memo', skill: 'positioning-memo', status: 'done', host: 'claude-app' });
     h.getArtifact.mockResolvedValue({ ...memo, skillUsed: null, runId: 'run_1' });
