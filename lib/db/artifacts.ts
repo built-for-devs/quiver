@@ -65,6 +65,10 @@ export async function createArtifact(data: {
   createdBy: string;
   /** The run that produced it (MCP save_artifact `run_id`). */
   runId?: string;
+  /** Set by the rubric score lines for a scored skill deliverable; default draft. */
+  status?: ArtifactStatus;
+  /** The rubric score (lib/artifacts/score.ts StoredArtifactScore). */
+  score?: Prisma.InputJsonValue;
 }) {
   return prisma.artifact.create({
     data: {
@@ -78,6 +82,8 @@ export async function createArtifact(data: {
       tags: data.tags ?? [],
       createdBy: data.createdBy,
       runId: data.runId,
+      ...(data.status ? { status: data.status } : {}),
+      ...(data.score !== undefined ? { score: data.score } : {}),
     },
   });
 }

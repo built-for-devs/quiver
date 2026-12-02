@@ -24,12 +24,15 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
 });
 
 vi.mock('@/lib/db', () => ({
-  prisma: { artifact: { findFirst: vi.fn(async () => null), findUnique: vi.fn(), update: vi.fn() } },
+  prisma: {
+    artifact: { findFirst: vi.fn(async () => null), findUnique: vi.fn(), update: vi.fn() },
+    decision: { updateMany: vi.fn(async () => ({ count: 0 })) },
+  },
 }));
 
 vi.mock('@/lib/db/artifacts', () => ({
   getArtifact: vi.fn(),
-  getArtifacts: vi.fn(),
+  getArtifacts: vi.fn(async () => []),
   createArtifact: vi.fn(async (data: Record<string, unknown>) => ({ id: 'new-1', ...data })),
   createArtifactVersion: vi.fn(async () => ({ id: 'v2' })),
   updateArtifact: vi.fn(async (id: string) => ({ id })),
@@ -37,6 +40,9 @@ vi.mock('@/lib/db/artifacts', () => ({
   deleteArtifact: vi.fn(),
 }));
 
+// A score is routed like a save: the decision service is stubbed.
+vi.mock('@/lib/decisions/service', () => ({ raiseDecision: vi.fn(async () => ({ ok: true, decision: { id: 'dec_1' }, created: true })) }));
+vi.mock('@/lib/db/agent-runs', () => ({ getRun: vi.fn(async () => null), startRun: vi.fn() }));
 vi.mock('../mcp/lib/resolvers.js', () => ({ resolveCampaignId: vi.fn(async () => 'campaign-1') }));
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';

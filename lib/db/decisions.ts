@@ -134,18 +134,33 @@ async function assertLinksExist(input: { artifactId?: string; contentId?: string
   }
 }
 
+/** Pending decisions a new one replaces: those whose key starts with a prefix, except the new key's family. */
+export interface SupersedeRequest {
+  keyPrefixes: string[];
+  note: string;
+}
+
 /**
  * Create a decision, or return the one its key already names. `system` is
  * set only by server code (lib/decisions/service.ts `raiseSystemDecision`),
  * never from tool input.
+ *
+ * `supersede` (server code only): in the same transaction, under the
+ * decisions lock, the pending decisions it names are marked done with its
+ * note, then the cap is checked, then the decision is created. Closed
+ * decisions do not count toward the cap, so at exactly the cap a rescore swaps
+ * the old decision for the new one. A refusal or any other failure rolls the
+ * whole transaction back, close included.
  */
 export async function createDecision(
   input: NewDecision,
   createdBy: string,
-  options: { system?: boolean; dedupe?: DecisionDedupe } = {}
+  options: { system?: boolean; dedupe?: DecisionDedupe; supersede?: SupersedeRequest } = {}
 ) {
   const dedupe = options.dedupe ?? 'any_status';
-  if (input.idempotencyKey) {
+  const supersede = options.supersede;
+  // The read outside the lock is only a shortcut; with a supersede, the lock must be taken.
+  if (input.idempotencyKey && !supersede) {
     const existing = await findByKey(prisma, input.idempotencyKey, dedupe);
     if (existing) return { decision: existing, created: false };
   }
@@ -153,10 +168,14 @@ export async function createDecision(
 
   try {
     return await withWorkspaceLock(LOCK_NAMES.decisions, async (tx) => {
-      if (input.idempotencyKey) {
-        const existing = await findByKey(tx, input.idempotencyKey, dedupe);
-        if (existing) return { decision: existing, created: false };
+      // Close first, so the decisions a rescore replaces do not count toward
+      // the cap: at exactly the cap, a rescore swaps old for new. A refusal or
+      // any failure below rolls the close back with the transaction.
+      if (supersede) {
+        await supersedePendingDecisions({ ...supersede, keepKey: input.idempotencyKey ?? null }, tx);
       }
+      const existing = input.idempotencyKey ? await findByKey(tx, input.idempotencyKey, dedupe) : null;
+      if (existing) return { decision: existing, created: false };
       if (!options.system && (await tx.decision.count({ where: { status: 'pending' } })) >= PENDING_DECISION_CAP) {
         throw new DecisionLimitError(PENDING_DECISION_CAP);
       }
@@ -219,6 +238,37 @@ export async function answerDecision(id: string, answer: DecisionAnswer, answere
     throw new DecisionStateError(`This decision is already ${existing.status}; it can only be answered while pending.`);
   }
   return getDecision(id);
+}
+
+/** The note on a score decision a later rescore replaced. */
+export const SUPERSEDED_BY_RESCORE_NOTE =
+  'Superseded by a rescore of this artifact: the newer score decision, if any, is the one to answer.';
+
+/**
+ * pending -> done with a note, for every pending decision whose key starts
+ * with one of `keyPrefixes`, except the family of `keepKey` (the key and its
+ * `#n` generations). Done decisions do not count toward the pending cap.
+ * Returns how many were completed.
+ */
+export async function supersedePendingDecisions(
+  input: { keyPrefixes: string[]; keepKey: string | null; note: string },
+  client: DbClient = prisma
+): Promise<number> {
+  if (input.keyPrefixes.length === 0) return 0;
+  const result = await client.decision.updateMany({
+    where: {
+      status: 'pending',
+      OR: input.keyPrefixes.map((prefix) => ({ idempotencyKey: { startsWith: prefix } })),
+      ...(input.keepKey ? { NOT: { OR: keyFamily(input.keepKey) } } : {}),
+    },
+    data: { status: 'done', completionNote: input.note, completedAt: new Date() },
+  });
+  return result.count;
+}
+
+/** `supersedePendingDecisions` under the decisions lock, for a rescore that raises no new decision. */
+export function supersedePendingDecisionsLocked(input: { keyPrefixes: string[]; keepKey: string | null; note: string }): Promise<number> {
+  return withWorkspaceLock(LOCK_NAMES.decisions, (tx) => supersedePendingDecisions(input, tx));
 }
 
 /** answered -> done (with an optional result URL) or failed (with the error). */

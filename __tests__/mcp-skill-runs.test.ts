@@ -61,10 +61,14 @@ vi.mock('@/lib/db/content', () => ({
   deleteContentPiece: vi.fn(),
 }));
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerSkillTools } from '@/mcp/tools/skills';
 import { registerArtifactTools } from '@/mcp/tools/artifacts';
 import { registerContentTools } from '@/mcp/tools/content';
+
+const memoExample = readFileSync(join(process.cwd(), 'skills/positioning-memo/references/example-lumen-relay.md'), 'utf8');
 
 type Handler = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
 
@@ -175,7 +179,7 @@ describe('the read-only key', () => {
 
 describe('save tools carry run_id', () => {
   it('save_artifact stores the run id', async () => {
-    const { isError } = await call('save_artifact', { title: 'Memo', type: 'other', content: '# Memo', run_id: 'run_1' });
+    const { isError } = await call('save_artifact', { title: 'Memo', type: 'other', content: memoExample, run_id: 'run_1' });
     expect(isError).toBe(false);
     expect(h.getRun).toHaveBeenCalledWith('run_1');
     expect(h.createArtifact).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run_1' }));
@@ -207,6 +211,38 @@ describe('save tools carry run_id', () => {
   });
 
 
+
+  it('save_content with a run_id and an explicit output_type runs that template\'s shape check', async () => {
+    const { isError, text } = await call('save_content', { title: 'Post', body: '## 1. Decision\nB.\n', content_type: 'blog_post', status: 'draft', run_id: 'run_1', output_type: 'positioning-memo' });
+    expect(isError).toBe(true);
+    expect(JSON.parse(text)).toMatchObject({ error: 'missing_sections', output_type: 'positioning-memo' });
+    expect(h.createContentPiece).not.toHaveBeenCalled();
+    expect((await call('save_content', { title: 'Post', body: memoExample, content_type: 'blog_post', status: 'draft', run_id: 'run_1', output_type: 'positioning-memo' })).isError).toBe(false);
+  });
+  it('save_content with a skill_used runs the same check, and says to load the skill', async () => {
+    const { isError, text } = await call('save_content', { title: 'Post', body: 'Body', content_type: 'blog_post', status: 'draft', skill_used: 'artemis:positioning-memo' });
+    expect(isError).toBe(true);
+    expect(JSON.parse(text).message).toMatch(/get_skill/);
+    expect(h.createContentPiece).not.toHaveBeenCalled();
+  });
+
+  it('save_content never publishes over MCP: draft or review only', async () => {
+    for (const status of ['published', 'approved']) {
+      const res = await call('save_content', { title: 'Post', body: 'Body', content_type: 'blog_post', status });
+      expect(res.isError, status).toBe(true);
+      expect(res.text).toMatch(/published only in the Quiver app/);
+    }
+    expect(h.createContentPiece).not.toHaveBeenCalled();
+    expect((await call('save_content', { title: 'Post', body: 'Body', content_type: 'blog_post', status: 'review' })).isError).toBe(false);
+  });
+
+  it('update_content cannot move a piece to approved or published over MCP', async () => {
+    for (const status of ['published', 'approved']) {
+      const res = await call('update_content', { content_id: 'cp_1', status });
+      expect(res.isError, status).toBe(true);
+      expect(res.text).toMatch(/published only in the Quiver app/);
+    }
+  });
 
   it('save_content without run_id stores none', async () => {
     await call('save_content', { title: 'Post', body: 'Body', content_type: 'blog_post', status: 'draft' });
