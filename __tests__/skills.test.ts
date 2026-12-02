@@ -161,8 +161,8 @@ describe('getSkillNamesForMode', () => {
     expect(names).toContain('cro');
     expect(names).toContain('copy-editing');
     expect(names).toContain('ab-testing');
-    expect(names).toContain('signup');
-    expect(names).toContain('onboarding');
+    expect(names).toContain('signup-cro');
+    expect(names).toContain('onboarding-cro');
     expect(names).toHaveLength(5);
   });
 

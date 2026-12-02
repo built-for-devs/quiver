@@ -220,7 +220,7 @@ components/   shadcn/ui primitives and feature components
 lib/          AI sessions, database access, rate limiting, public content
 mcp/          stdio MCP server: tools, lib, and its own build
 prisma/       schema and checked-in migrations
-skills/       vendored marketing skills, pinned in skills/PINNED_VERSION
+skills/       the vendored Artemis catalog, pinned in skills/PINNED_VERSION
 __tests__/   Vitest suites
 ```
 
@@ -234,4 +234,4 @@ Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
 
 ## License
 
-Quiver's source is [MIT licensed](LICENSE). The vendored [`skills/`](skills) directory is pinned from [marketingskills](https://github.com/coreyhaines31/marketingskills) under its own [MIT license](skills/LICENSE), and [NOTICE](NOTICE) explains the split.
+Quiver's source is [MIT licensed](LICENSE). The vendored [`skills/`](skills) directory is the [Artemis catalog](https://github.com/built-for-devs/artemis) under its own [MIT license](skills/LICENSE), and [NOTICE](NOTICE) explains the split.

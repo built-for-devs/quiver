@@ -151,8 +151,6 @@ export default function SettingsPage() {
   const [removeBusy, setRemoveBusy] = useState<string | null>(null);
 
   // Skills update
-  const [skillsUpdateBusy, setSkillsUpdateBusy] = useState(false);
-  const [skillsUpdateMsg, setSkillsUpdateMsg] = useState<string | null>(null);
 
   // Installed skills
   const [installedSkills, setInstalledSkills] = useState<InstalledSkillRecord[]>([]);
@@ -387,45 +385,6 @@ export default function SettingsPage() {
       toast.error(err instanceof Error ? err.message : 'Failed to update notification preference');
     } finally {
       setNotifPrefsBusy(false);
-    }
-  }
-
-  // ---- Skills update handler ----
-  async function handleSkillsUpdate() {
-    if (!isAdmin) return;
-    setSkillsUpdateBusy(true);
-    setSkillsUpdateMsg(null);
-    try {
-      const res = await fetch('/api/settings/skills/update', {
-        method: 'POST',
-      });
-
-      if (!res.ok) {
-        const data = (await res.json()) as { error: string };
-        throw new Error(data.error || 'Skills update failed');
-      }
-
-      const result = (await res.json()) as {
-        commitHash: string;
-        skillsUpdated: number;
-      };
-
-      setSkillsUpdateMsg(
-        `Updated ${result.skillsUpdated} skills to ${result.commitHash.slice(0, 7)}.`
-      );
-
-      // Refresh skills data
-      const skillsRes = await fetch('/api/settings/skills');
-      if (skillsRes.ok) {
-        const skillsData = (await skillsRes.json()) as SkillsInfo;
-        setSkills(skillsData);
-      }
-    } catch (err) {
-      setSkillsUpdateMsg(
-        `Error: ${err instanceof Error ? err.message : 'Skills update failed'}`
-      );
-    } finally {
-      setSkillsUpdateBusy(false);
     }
   }
 
@@ -960,12 +919,13 @@ export default function SettingsPage() {
             <CardHeader>
               <CardTitle className="text-xl">Built-in skills</CardTitle>
               <CardDescription>
-                Marketing skill packs that ship with Quiver.
+                The Artemis catalog (built-for-devs/artemis) ships with Quiver, pinned to one commit and served to
+                your AI tools over the Quiver MCP.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-2">
-                <Label>Pinned Version</Label>
+                <Label>Catalog version</Label>
                 <div className="flex items-center gap-3">
                   <code className="rounded bg-muted px-3 py-2 font-mono text-sm">
                     {skills?.pinnedVersion ?? 'unknown'}
@@ -991,23 +951,10 @@ export default function SettingsPage() {
 
               <Separator />
 
-              {isAdmin ? (
-                <div className="space-y-3">
-                  <Button onClick={handleSkillsUpdate} disabled={skillsUpdateBusy}>
-                    {skillsUpdateBusy ? 'Checking for updates...' : 'Update skills'}
-                  </Button>
-                  {skillsUpdateMsg && (
-                    <p className="text-sm text-muted-foreground">{skillsUpdateMsg}</p>
-                  )}
-                  <p className="text-xs text-muted-foreground">
-                    Pulls the latest skill definitions from the upstream GitHub repository.
-                  </p>
-                </div>
-              ) : (
-                currentUser && (
-                  <p className="text-sm text-muted-foreground italic">Only admins can update skills.</p>
-                )
-              )}
+              <p className="text-xs text-muted-foreground">
+                The catalog changes only with a new pin: run <code>node scripts/vendor-artemis.mjs &lt;sha&gt;</code> in a
+                checkout of this repository, commit the result and deploy.
+              </p>
             </CardContent>
           </Card>
 

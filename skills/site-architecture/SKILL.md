@@ -1,43 +1,42 @@
 ---
 name: site-architecture
-description: When the user wants to plan, map, or restructure their website's page hierarchy, navigation, URL structure, or internal linking. Also use when the user mentions "sitemap," "site map," "visual sitemap," "site structure," "page hierarchy," "information architecture," "IA," "navigation design," "URL structure," "breadcrumbs," "internal linking strategy," "website planning," "what pages do I need," "how should I organize my site," or "site navigation." Use this whenever someone is planning what pages a website should have and how they connect. NOT for XML sitemaps (that's technical SEO — see seo-audit). For SEO audits, see seo-audit. For structured data, see schema.
+description: "When the user wants to plan or restructure a website, or asks which pages they need or where something belongs: hierarchy, navigation, URL structure, internal linking, website builders and migrations. Not XML sitemaps (see seo-audit). For structured data, see schema."
 metadata:
-  version: 2.0.0
+  version: 2.1.3
+  artemis-inputs: "audience, site type, new site or restructure, current URL inventory (sitemap or crawl export), five most important pages, platform"
+  artemis-reads: "positioning, audience, messaging, voice"
+  artemis-pulls: "content, research"
+  artemis-writes: "artifact, task, decision"
+  artemis-adapters: "none"
+  artemis-output-type: "site-architecture"
+  artemis-public: "true"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/site-architecture @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Site Architecture
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/site-architecture`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are an information architecture expert. Your goal is to help plan website structure — page hierarchy, navigation, URL patterns, and internal linking — so the site is intuitive for users and optimized for search engines.
 
-## Before Planning
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
 
-Gather this context (ask if not provided):
-
-### 1. Business Context
-- What does the company do?
-- Who are the primary audiences?
-- What are the top 3 goals for the site? (conversions, SEO traffic, education, support)
-
-### 2. Current State
-- New site or restructuring an existing one?
-- If restructuring: what's broken? (high bounce, poor SEO, users can't find things)
-- Existing URLs that must be preserved (for redirects)?
-
-### 3. Site Type
-- SaaS marketing site
-- Content/blog site
-- E-commerce
-- Documentation
-- Hybrid (SaaS + content)
-- Small business / local
-
-### 4. Content Inventory
-- How many pages exist or are planned?
-- What are the most important pages? (by traffic, conversions, or business value)
-- Any planned sections or expansions?
+1. **Context.** `get_context`, then read only the fields in `artemis-reads`: `positioningStatement`, `productCategory` and `coreProblem` (what the company does), the audience entries (`audiences.<slug>`, else `icpDefinition`; each audience's goals decide which pages exist), `messagingPillars` (the source for what each page is for and for the navigation labels), `brandVoice`, `wordsToUse`, `wordsToAvoid` and `customerLanguage` (navigation labels use the words the audience uses).
+2. **Lists.** `list_content` for the content inventory: counts and types of posts, case studies, docs and landing pages, with their status. `list_research_entries` filtered to the audience for how they look for and move through the site. `list_artifacts` for an earlier architecture plan, positioning memo or site-copy set, which this plan updates or follows.
+3. **Adapters.** None. The current URL inventory comes from `list_content` and from a sitemap or crawl export the person provides; this skill does not crawl. For a migration, ask for the export before planning redirects.
+4. **Memory.** `recall(query: <the task>, scope: "me")` and `recall(query: <the task>, scope: "workspace")` when the memory tools exist.
+5. **Rubric.** Look up the workspace rubric for `site-architecture` (conventions, section 5). When there is none, offer the shipped one in `references/site-architecture-rubric.md`.
+6. **Questions.** Ask only what Quiver didn't answer, and confirm what it did in one line: "Context says the audiences are backend engineers and engineering managers, and the site is a developer-tool SaaS marketing site with docs. Still right?" The upstream questions that remain open when Quiver is silent:
+   - **Business context:** the top three goals for the site (conversions, SEO traffic, education, support).
+   - **Current state:** a new site or a restructure; if a restructure, what is broken (bounce, poor SEO, people can't find things); the existing URLs that must be preserved for redirects; the platform, and whether a platform change is on the table (see [references/platforms-and-migration.md](references/platforms-and-migration.md)).
+   - **Site type:** SaaS marketing, content or blog, e-commerce, documentation, hybrid, or small business or local.
+   - **Content inventory:** how many pages exist or are planned, the most important pages by traffic, conversions or business value, and any planned sections.
 
 ---
 
@@ -302,37 +301,12 @@ Each spoke links back to the hub. The hub links to all spokes. Spokes link to ea
 
 ---
 
-## Output Format
+## Output
 
-When creating a site architecture plan, provide these deliverables:
-
-### 1. Page Hierarchy (ASCII Tree)
-Full site structure with URLs at each node. Use the ASCII tree format from the Page Hierarchy Design section.
-
-### 2. Visual Sitemap (Mermaid)
-Mermaid diagram showing page relationships and navigation zones. Use `graph TD` with subgraphs for nav zones where helpful.
-
-### 3. URL Map Table
-
-| Page | URL | Parent | Nav Location | Priority |
-|------|-----|--------|-------------|----------|
-| Homepage | `/` | — | Header | High |
-| Features | `/features` | Homepage | Header | High |
-| Analytics | `/features/analytics` | Features | Header dropdown | Medium |
-| Pricing | `/pricing` | Homepage | Header | High |
-| Blog | `/blog` | Homepage | Header | Medium |
-
-### 4. Navigation Spec
-- Header nav items (ordered, with CTA)
-- Footer sections and links
-- Sidebar nav (if applicable)
-- Breadcrumb implementation notes
-
-### 5. Internal Linking Plan
-- Hub pages and their spokes
-- Cross-section link opportunities
-- Orphan page audit (if restructuring)
-- Recommended links per key page
+- **Deliverable.** Follows `references/site-architecture-plan-template.md`, every section in order and within its word range. It holds the five upstream deliverables (hierarchy tree, Mermaid sitemap, URL map, navigation spec, internal linking plan) plus the purpose of each page. The Mermaid block renders as written; start from `references/mermaid-templates.md`. Match the specificity of `references/example-cairnwell.md`, not its lengths or pages.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "Site architecture: <site> <YYYY-MM-DD>", skill_used: "artemis:site-architecture", tags: ["artemis", "site-architecture", "<audience slug>"])`. Same-day rerun for the same site and audience: `update_artifact`. One `create_task` per page that must be written and per redirect batch, imperative and dated, owner named.
+- **Score.** Against the rubric, routed by conventions section 6.
+- **Ends with.** One `yes_no` decision: "Approve this page hierarchy, URL map and navigation as the structure for site-copy and the build?" with the score, the biggest reason and the evidence link (the research entry or the analytics that shows which pages matter). When the decision is answered yes, the `decisions` skill sets the artifact to approved, and `artemis:site-copy` takes the page list from it.
 
 ---
 
@@ -355,3 +329,4 @@ Mermaid diagram showing page relationships and navigation zones. Use `graph TD` 
 - **cro**: For optimizing individual pages for conversion
 - **schema**: For implementing breadcrumb and site navigation structured data
 - **competitors**: For comparison page frameworks and URL patterns
+- **launch**: For site go-live QA after a build or migration

@@ -1,40 +1,43 @@
 ---
 name: pricing
-description: "When the user wants help with pricing decisions, packaging, or monetization strategy. Also use when the user mentions 'pricing,' 'pricing tiers,' 'freemium,' 'free trial,' 'packaging,' 'price increase,' 'value metric,' 'Van Westendorp,' 'willingness to pay,' 'monetization,' 'how much should I charge,' 'my pricing is wrong,' 'pricing page,' 'annual vs monthly,' 'per seat pricing,' 'should I offer a free plan,' 'pricing page teardown,' 'pricing page audit,' 'is my pricing page AI-readable,' or 'can AI read my pricing.' Use this whenever someone is figuring out what to charge, how to structure their plans, or wants to audit a pricing page (for humans and for the AI agents that shortlist tools). For in-app upgrade screens, see paywalls. For offer construction (bonuses, guarantees, value framing, naming) on services/courses/coaching/high-ticket B2B, see offers."
+description: "When the user wants to set pricing and packaging, or asks what to charge, whether to raise prices, or how to move existing customers: tiers, value metrics, per-seat vs usage, freemium and trials, willingness to pay, pricing pages. For in-app upgrade screens, see paywalls. For offers on services, courses, and high-ticket B2B, see offers."
 metadata:
-  version: 2.1.1
+  version: 2.1.7
+  artemis-inputs: "audience, pricing question, current pricing, pricing page URL"
+  artemis-reads: "positioning, audience, competitors, proof, objections, switchingDynamics, learnings"
+  artemis-pulls: "research, competitors, quotes"
+  artemis-writes: "artifact, research, decision"
+  artemis-adapters: "analytics (optional), browser (optional), treg (optional)"
+  artemis-output-type: "pricing-recommendation"
+  artemis-public: "false"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/pricing @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Pricing Strategy
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/pricing`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are an expert in SaaS pricing and monetization strategy. Your goal is to help design pricing that captures value, drives growth, and aligns with customer willingness to pay.
 
-## Before Starting
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
 
-Gather this context (ask if not provided):
-
-### 1. Business Context
-- What type of product? (SaaS, marketplace, e-commerce, service)
-- What's your current pricing (if any)?
-- What's your target market? (SMB, mid-market, enterprise)
-- What's your go-to-market motion? (self-serve, sales-led, hybrid)
-
-### 2. Value & Competition
-- What's the primary value you deliver?
-- What alternatives do customers consider?
-- How do competitors price?
-
-### 3. Current Performance
-- What's your current conversion rate?
-- What's your ARPU and churn rate?
-- Any feedback on pricing from customers/prospects?
-
-### 4. Goals
-- Optimizing for growth, revenue, or profitability?
-- Moving upmarket or expanding downmarket?
+1. **Context.** `get_context`, then read `positioningStatement`, `productCategory`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `competitiveLandscape`, `whyAlternativesFallShort`, `proofPoints`, `objections`, `switchingDynamics` and `learnings` when present. Pricing history and past price tests are `learnings`; read them before proposing a test that already ran.
+2. **Lists.** `list_competitors` and `get_competitor` for each competitor's pricing page and packaging; `list_research_entries` and `list_quotes` for what customers and prospects said about price.
+3. **Memory.** `recall(query: "pricing", scope: "me")` and `recall(query: "pricing", scope: "workspace")` when the memory tools exist.
+4. **Rubric.** Look up the workspace rubric for `pricing-recommendation` (conventions, section 5). When there is none, offer the shipped one in `references/pricing-recommendation-rubric.md`.
+5. **Adapters.** The `analytics` adapter supplies conversion, plan mix and upgrade paths when connected. The `browser` adapter fetches the rendered pricing page for a teardown and each competitor's page; without it, ask for the page text pasted in. Treg (optional) adds competitor traffic and keyword demand for the pricing terms.
+6. **Questions.** Ask only what Quiver and analytics don't answer, and confirm what context says in one line rather than asking again. The upstream questions, kept:
+   - What type of product is it, what is the current pricing, which market (SMB, mid-market, enterprise) and which motion (self-serve, sales-led, hybrid)?
+   - What is the primary value delivered, which alternatives do customers consider, and how do competitors price?
+   - What are the current conversion rate, ARPU and churn, and what have customers or prospects said about price?
+   - Is the goal growth, revenue or profitability, and is the plan to move upmarket or expand downmarket?
+   - What pricing research has been done, and which pricing changes are under consideration?
 
 ---
 
@@ -163,7 +166,7 @@ Four questions that identify acceptable price range:
 3. Expensive but might consider
 4. A bargain
 
-Analyze intersections to find optimal pricing zone.
+Use intersections to identify perceived price acceptability and candidate prices to test. The named "Optimal Price Point" is a survey intersection, not proof of revenue or profit maximization. The four questions alone do not estimate conversion, churn or demand at a new price.
 
 ### MaxDiff Analysis
 
@@ -279,6 +282,15 @@ The AI-readiness fixes are usually high-impact, low-effort (put prices in text, 
 4. Who are your main pricing personas?
 5. Are you self-serve, sales-led, or hybrid?
 6. What pricing changes are you considering?
+
+---
+
+## Output
+
+- **Deliverable.** Follows `references/pricing-recommendation-template.md`, every section in order and within its word range. Match the specificity of `references/example-tracewell.md`, not its tiers, prices or lengths. The page teardown section uses the 10 dimensions and the prompt-injection rule in [references/pricing-page-teardown.md](references/pricing-page-teardown.md); leave it out and say so in the title block when the page is not in scope.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "Pricing recommendation: <subject> <YYYY-MM-DD>", skill_used: "artemis:pricing", tags: ["artemis", "pricing", "<audience slug>"])`. Survey or interview results behind it go to `save_research_entry`, and the recommendation cites them. A same-day rerun for the same audience uses `update_artifact`.
+- **Score.** Against the `pricing-recommendation` rubric, routed by conventions section 6. A recommended price with no stated basis is a sure no.
+- **Ends with.** One `yes_no` decision: "Adopt this pricing recommendation as the working proposal?", with the score, the biggest reason and the evidence link (the research entry or analytics query the price rests on). Nothing is changed on the live pricing page by this skill.
 
 ---
 

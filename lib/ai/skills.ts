@@ -4,7 +4,11 @@
  * What it does: Loads marketing skill framework files from /skills and
  *   returns their content for injection into AI session system prompts.
  *
- * What it reads from: Markdown files in /skills/[skill-name]/SKILL.md
+ * What it reads from: Markdown files in /skills/[skill-name]/SKILL.md.
+ *   /skills is the vendored Artemis catalog (scripts/vendor-artemis.mjs); the
+ *   names below are catalog names. When a re-pin renames a skill, the map
+ *   follows the catalog's name (`signup` became `signup-cro`, `onboarding`
+ *   became `onboarding-cro`; the catalog's `onboarding` is a different skill).
  *
  * What it produces: Concatenated skill content strings with section headers,
  *   ready for system prompt injection.
@@ -43,8 +47,8 @@ const MODE_SKILLS: Record<SessionMode, string[]> = {
     'cro',
     'copy-editing',
     'ab-testing',
-    'signup',
-    'onboarding',
+    'signup-cro',
+    'onboarding-cro',
   ],
 };
 
@@ -128,7 +132,7 @@ export async function loadSkills(skillNames: string[]): Promise<string> {
     } catch (error) {
       throw new Error(
         `Skill file not found: ${name}. Expected at: ${filePath}. ` +
-          `Run the skills update action in settings to fetch the latest skills.`,
+          `The skills directory is the vendored Artemis catalog; re-vendor it with scripts/vendor-artemis.mjs.`,
         { cause: error }
       );
     }
@@ -136,7 +140,7 @@ export async function loadSkills(skillNames: string[]): Promise<string> {
     if (!content.trim()) {
       throw new Error(
         `Skill file is empty: ${name} at ${filePath}. ` +
-          `The skills directory may be corrupted. Try updating skills from settings.`
+          `The skills directory may be corrupted; re-vendor it with scripts/vendor-artemis.mjs.`
       );
     }
 

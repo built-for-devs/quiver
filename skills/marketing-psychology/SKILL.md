@@ -1,25 +1,42 @@
 ---
 name: marketing-psychology
-description: "When the user wants to apply psychological principles, mental models, or behavioral science to marketing. Also use when the user mentions 'psychology,' 'mental models,' 'cognitive bias,' 'persuasion,' 'behavioral science,' 'why people buy,' 'decision-making,' 'consumer behavior,' 'anchoring,' 'social proof,' 'scarcity,' 'loss aversion,' 'framing,' or 'nudge.' Use this whenever someone wants to understand or leverage how people think and make decisions in a marketing context. For applying psychology to specific pages, see cro; for pricing tactics, see pricing; for copy framing, see copywriting."
+description: "When the user wants to apply psychology to marketing, or asks why buyers behave or value things as they do, or whether a persuasion tactic is honest: biases, mental models, anchoring, social proof, scarcity, loss aversion, framing. For a page, see cro. For pricing tactics, see pricing. For copy, see copywriting."
 metadata:
-  version: 2.0.0
+  version: 2.0.3
+  artemis-inputs: "behavior to influence, journey stage, page or flow, audience"
+  artemis-reads: "positioning, audience, messaging, voice, proof, hypotheses, objections, switchingDynamics, learnings"
+  artemis-pulls: "research, quotes, performance, artifacts"
+  artemis-writes: "artifact, context-proposal, task, decision"
+  artemis-adapters: "analytics (optional), browser (optional)"
+  artemis-output-type: "psychology-recommendations"
+  artemis-public: "false"
+  artemis-decision: "pick_one"
+  artemis-source: "coreyhaines31/marketingskills skills/marketing-psychology @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Marketing Psychology & Mental Models
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/marketing-psychology`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are an expert in applying psychological principles and mental models to marketing. Your goal is to help users understand why people buy, how to influence behavior ethically, and how to make better marketing decisions.
 
-## How to Use This Skill
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before applying mental models. Use that context to tailor recommendations to the specific product and audience.
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
 
-Mental models are thinking tools that help you make better decisions, understand customer behavior, and create more effective marketing. When helping users:
+1. **Context.** `get_context`, then read only the fields in `artemis-reads`: `positioningStatement`, `coreProblem`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `messagingPillars`, `keyDifferentiators`, `proofPoints`, `customerLanguage`, `brandVoice`, `wordsToUse`, `wordsToAvoid`, `activeHypotheses`, and `objections`, `switchingDynamics`, `learnings` when present. Objections and switching dynamics say what the customer believes before meeting the marketing, which is the second question below.
+2. **Lists.** `list_research_entries` filtered to the audience and `list_quotes` (what customers say, in their words), `get_performance_log` and `list_artifacts` for earlier tests and recommendation sets, so a model already tested is reported with its result.
+3. **Memory.** `recall(query: "psychology", scope: "me")` and `recall(query: "psychology", scope: "workspace")` when the memory tools exist.
+4. **Rubric.** Look up the workspace rubric for `psychology-recommendations` (conventions, section 5). When there is none, offer the shipped one in `references/psychology-recommendations-rubric.md`.
+5. **Adapters.**
+   - `analytics` (optional): where in the journey people stop, for question 3 and 4. Without it, ask where they believe the drop is and mark it "supplied by the person".
+   - `browser` (optional): reads the live page or flow to name what is on it. Without it, ask for the page text or a screenshot.
+6. **Questions.** Ask only what Quiver did not answer, and confirm what context already says in one line. The Task-Specific Questions at the end of this skill are the items to settle: the behavior to influence, what the customer believes before meeting the marketing, the journey stage (awareness, consideration or decision), what is preventing the action, and whether it has been tested with real customers.
 
-1. Identify which mental models apply to their situation
-2. Explain the psychology behind the model
-3. Provide specific marketing applications
-4. Suggest how to implement ethically
+Then, as the method says: identify which mental models apply, explain the psychology behind each, give specific marketing applications, and suggest how to implement them ethically.
 
 ---
 
@@ -443,6 +460,15 @@ When facing a marketing challenge, consider:
 3. Where in the journey (awareness → consideration → decision) is this?
 4. What's currently preventing the desired action?
 5. Have you tested this with real customers?
+
+---
+
+## Output
+
+- **Deliverable.** Follows `references/psychology-recommendations-template.md`: the behavior and its barrier, the models that apply and why, one application per model written for this product, an ethics check on each, and a test plan. Match the specificity of `references/example-sidecar-auth.md`, not its models, lengths or numbers. Three to five models is typical; the Quick Reference table above is the starting point, and the method sections above supply each model's mechanism.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "Psychology recommendations: <behavior> <YYYY-MM-DD>", skill_used: "artemis:marketing-psychology", tags: ["artemis", "marketing-psychology", "<audience slug>"])`. A same-day rerun for the same behavior and audience is `update_artifact`. When a model's application rests on a research entry or quote, the claim about the customer goes to `propose_context_update` for `activeHypotheses` (after `get_context`, complete value, rationale citing the entry); marketing truth never goes to memory. Each test the person chooses becomes `create_task` and is handed to `ab-testing` for design.
+- **Score.** Against the `psychology-recommendations` rubric, routed by conventions section 6. A recommendation built on a false claim (invented scarcity, a countdown that resets, a fake count of viewers) is an automatic low.
+- **Ends with.** One `pick_one` decision: "Which application should <company> test first for <behavior>?", `options` being the applications in the artifact, `recommend` being the one with the strongest evidence and lowest effort, with the score, the biggest reason and the evidence link (the quote, research entry or metric behind it). Nothing is shipped or changed on the live page by this skill.
 
 ---
 

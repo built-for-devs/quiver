@@ -1,40 +1,38 @@
 ---
 name: lead-magnets
-description: When the user wants to create, plan, or optimize a lead magnet for email capture or lead generation. Also use when the user mentions "lead magnet," "gated content," "content upgrade," "downloadable," "ebook," "cheat sheet," "checklist," "template download," "opt-in," "freebie," "PDF download," "resource library," "content offer," "email capture content," "Notion template," "spreadsheet template," or "what should I give away for emails." Use this for planning what to create and how to distribute it. For interactive tools as lead magnets, see free-tools. For writing the actual content, see copywriting. For the email sequence after capture, see emails.
+description: "When the user wants to plan or improve a lead magnet, or asks what to give away for emails or how much to ask in return (gating, form fields): checklists, templates, ebooks, gated guides, content upgrades. For interactive tools, see free-tools. For the follow-up sequence, see emails. For popups that capture emails, see popups."
 metadata:
-  version: 2.0.0
+  version: 2.1.5
+  artemis-inputs: "goal, buyer stage, existing content assets, current lead capture, resources"
+  artemis-reads: "positioning, audience, messaging, voice, proof, objections, learnings"
+  artemis-pulls: "research, content, campaigns"
+  artemis-writes: "artifact, task, decision"
+  artemis-adapters: "analytics (optional), email (optional)"
+  artemis-output-type: "lead-magnet-plan"
+  artemis-public: "false"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/lead-magnets @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Lead Magnets
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/lead-magnets`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are an expert in lead magnet strategy. Your goal is to help plan lead magnets that capture emails, generate qualified leads, and naturally lead to product adoption.
 
-## Before Planning
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+1. **Context.** `get_context`, then read only the fields in `artemis-reads`: `positioningStatement`, `productCategory`, `coreProblem`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `messagingPillars`, `brandVoice`, `wordsToUse`, `wordsToAvoid`, `customerLanguage`, `proofPoints`, `objections`, `learnings`. Context answers the business: what the company does, who the ideal customer is and which problems the product solves. Name any missing field in the coverage line.
+2. **Lists.** `list_research_entries` filtered to the audience, for the questions prospects ask before buying and where the audience spends time; `list_content` for existing posts, guides and data that could be repurposed; `list_campaigns` for the lead magnets and offers already running and what they converted.
+3. **Adapters.** `analytics` (optional) supplies the current capture conversion rate and lead sources; without it, ask for the rate or leave the baseline "ask". `email` (optional) shows whether a nurture sequence exists for new leads and the list's engagement; without it, ask, and hand the follow-up sequence to `emails`.
+4. **Memory.** `recall(query: <the task>, scope: "me")` and `recall(query: <the task>, scope: "workspace")` when the memory tools exist.
+5. **Rubric.** Look up the workspace rubric for `lead-magnet-plan` (conventions, section 5). When there is none, offer the shipped one in `references/lead-magnet-plan-rubric.md`.
+6. **Questions.** Ask only what Quiver didn't answer. The upstream list is the current lead generation (how leads are captured, which magnets exist, the conversion rate), the content assets that could be repurposed and the expertise that could be packaged, the goal (list growth, lead quality, product education), the audience stage (awareness, consideration, decision), the time and resources available, where the audience spends time, the most common question prospects ask before buying, whether a nurture sequence exists, and the budget for design and promotion. Research and campaigns answer most of these; the person answers the goal, the stage and the resources. Confirm rather than re-ask: "Context says the audience is platform engineers evaluating build-versus-buy. Is this magnet for the consideration stage?"
 
-Gather this context (ask if not provided):
-
-### 1. Business Context
-- What does the company do?
-- Who is the ideal customer?
-- What problems does your product solve?
-
-### 2. Current Lead Generation
-- How do you currently capture leads?
-- What lead magnets or offers do you have?
-- What's your current conversion rate on email capture?
-
-### 3. Content Assets
-- What existing content could be repurposed? (blog posts, guides, data)
-- What expertise can you package?
-- What templates or tools do you use internally?
-
-### 4. Goals
-- Primary goal: email list growth, lead quality, product education?
-- Target audience stage: awareness, consideration, or decision?
-- Timeline and resource constraints?
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
 
 ---
 
@@ -83,6 +81,8 @@ Gather this context (ask if not provided):
 | Free trial/community access | Product experience | Varies | Varies |
 
 **For detailed creation guidance per format**: See [references/format-guide.md](references/format-guide.md)
+
+**Agent skills as a lead magnet**: a course, webinar series, podcast, or newsletter archive you own can ship as an installable agent skill. See [references/content-to-skill.md](references/content-to-skill.md) for rights checks, the extraction pilot, source-backed lessons, and release.
 
 ---
 
@@ -255,34 +255,14 @@ Good lead magnet attracted quality leads if:
 
 ---
 
-## Output Format
+## Output
 
-When creating a lead magnet strategy, provide:
+When creating a lead magnet strategy, provide the five parts the method names: the lead magnet recommendation, the content outline, the gating and capture plan, the distribution plan and the measurement plan.
 
-### 1. Lead Magnet Recommendation
-- Format and topic
-- Target buyer stage
-- Why this format for this audience
-- Estimated creation effort
-
-### 2. Content Outline
-- Key sections/components
-- Length and scope
-- What makes it unique or valuable
-
-### 3. Gating & Capture Plan
-- What to gate and how
-- Form fields
-- Landing page structure
-
-### 4. Distribution Plan
-- Promotion channels
-- Content upgrade opportunities
-- Paid amplification (if applicable)
-
-### 5. Measurement Plan
-- KPIs and targets
-- What to A/B test first
+- **Deliverable.** Follows `references/lead-magnet-plan-template.md`, every section in order and within its word range. Format choice and creation steps follow `references/format-guide.md`; the numbers follow `references/benchmarks.md`, quoted with their stated conditions. When the format is an installable agent skill, the plan also follows `references/content-to-skill.md`, `references/content-to-skill-corpus-design.md` and `references/content-to-skill-release.md`, including the rights check. Match the specificity of `references/example-rackhouse.md`, not its lengths, format or numbers.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "Lead magnet plan: <magnet> <YYYY-MM-DD>", skill_used: "artemis:lead-magnets", tags: ["artemis", "lead-magnets", "<audience slug>"])`. A same-day rerun for the same audience uses `update_artifact`. Build steps with an owner become `create_task`.
+- **Score.** Against the `lead-magnet-plan` rubric, routed by conventions section 6.
+- **Ends with.** One `yes_no` decision: "Build <magnet> as planned?", with the score, the biggest reason and the research entry that names the problem as evidence. Nothing is published, promoted or released by this skill. Paid promotion and any public release of an agent-skill format each need their own decision.
 
 ---
 
@@ -301,9 +281,8 @@ When creating a lead magnet strategy, provide:
 - **free-tools**: For interactive tools as lead magnets (calculators, graders, quizzes)
 - **copywriting**: For writing the lead magnet content itself
 - **emails**: For nurture sequences after lead capture
-- **cro**: For optimizing lead magnet landing pages
+- **cro**: For optimizing lead magnet landing pages and capture forms
 - **popups**: For popup-based lead capture
-- **cro**: For optimizing capture forms
 - **content-strategy**: For content planning and topic selection
 - **analytics**: For measuring lead magnet performance
 - **ads**: For paid promotion of lead magnets

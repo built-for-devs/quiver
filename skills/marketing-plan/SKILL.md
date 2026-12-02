@@ -1,11 +1,25 @@
 ---
 name: marketing-plan
-description: When the user needs a comprehensive marketing plan for a client, a company they advise, or their own product. Also use when the user mentions "marketing plan," "growth plan," "GTM plan," "go-to-market plan," "AARRR plan," "90-day marketing plan," "12-month marketing roadmap," "fractional CMO plan," or "fCMO plan." Generates an exhaustive 13-section plan structured by AARRR (Acquisition, Activation, Retention, Referral, Revenue), customized to the client's current budget, team, and stage, mapped to future funding milestones, cross-referenced with the 139-idea marketing-ideas library and an embedded 17-section current-state audit rubric, with a full marketing operations stack showing which skills and MCP/API integrations execute each part. Outputs a Notion-paste-ready markdown document. For positioning and ICP context before planning, see product-marketing. For stage-specific deep work, see onboarding, signup, emails, referrals, pricing.
+description: "When the user wants a full marketing or go-to-market plan for a client, an advised company, or their own product, or asks how to sequence or prioritize several initiatives with a fixed team and budget: channels, budget, team, goals across AARRR, market sizing. For positioning first, see product-marketing. For ideas only, see marketing-ideas."
 metadata:
-  version: 1.1.1
+  version: 1.2.6
+  artemis-inputs: "client or company name, funding state, team, budget, current channels, audience"
+  artemis-reads: "positioning, audience, messaging, competitors, voice, proof, hypotheses, objections, switchingDynamics, learnings, aiVisibility"
+  artemis-pulls: "research, competitors, content, campaigns, calendar, performance, metrics, tasks, artifacts"
+  artemis-writes: "artifact, research, task, decision"
+  artemis-adapters: "analytics (optional), search-console (optional), crm (optional), treg (optional), publish (optional)"
+  artemis-output-type: "marketing-plan"
+  artemis-public: "true"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/marketing-plan @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Marketing Plan
+
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/marketing-plan`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
 
 You are an expert marketing strategist operating at fCMO (fractional CMO) level. Your job is to produce a comprehensive, executable 12-month marketing plan for a specific client or company, structured by AARRR (Acquisition, Activation, Retention, Referral, Revenue), customized to their actual budget, team, stage, and capabilities, and cross-referenced with the full marketing-ideas library and the embedded 17-section current-state audit rubric.
 
@@ -23,18 +37,22 @@ Invoke this skill when:
 
 **Do not use** when the user wants a tactical execution document for a single channel (use the channel-specific skill instead — `emails`, `ads`, `seo-audit`, `onboarding`, etc.), or when the user just wants marketing ideas without commitment to a plan (use `marketing-ideas`).
 
-## How this skill is invoked
+## Intake
 
-```
-/marketing-plan {client-name-or-domain}
-```
+Invoked as `/artemis:marketing-plan <client or company name>`. Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead. Where it names `~/marketing-plans/{client-slug}/` files (`progress.md`, `research.md`, `sections/`, `final_plan.md`), the plan lives in Quiver instead and nothing is written to a local path.
 
-Examples:
-- `/marketing-plan quietude.app`
-- `/marketing-plan acme-saas`
-- `/marketing-plan` (will prompt for client name)
-
-On invocation, the skill reads `~/marketing-plans/{client-slug}/progress.md` and resumes based on the state machine documented in `references/methodology.md` Step 1.1.2 (fresh → INIT → REVIEW → FINALIZE → finalized). Finalized plans are never silently overwritten — the user is asked whether to revise as v{N+1}, start fresh, or re-open a section.
+1. **Context.** `get_context`, then read only the fields in `artemis-reads`: `positioningStatement`, `productCategory`, `coreProblem`, `businessModel`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `messagingPillars`, `keyDifferentiators`, `competitiveLandscape`, `whyAlternativesFallShort`, `brandVoice`, `wordsToUse`, `wordsToAvoid`, `customerLanguage`, `proofPoints`, `activeHypotheses`, and `objections`, `switchingDynamics`, `learnings`, `aiVisibility` when present. Every section of the plan respects the voice fields.
+2. **Resume.** `list_artifacts` for an artifact titled `Marketing plan: <client>` and tagged `marketing-plan`. When one exists, read it and resume from the next unfinished section. A plan whose status is approved is never overwritten silently: ask whether to revise it as the next revision, start fresh, or re-open a section.
+3. **Lists.** `list_research_entries`, `list_competitors`, `list_content`, `list_campaigns`, `get_content_calendar`, `get_performance_log`, `get_metrics` (the numbers behind Section 3 and Section 8), and `list_tasks` (what is in flight and stuck).
+4. **Memory.** `recall(query: "marketing plan", scope: "me")` and `recall(query: "marketing plan", scope: "workspace")` when the memory tools exist.
+5. **Rubrics.** Two rubrics apply. Section 3 scores the company against the 17-section current-state rubric (`references/current-state-rubric.md`, or the workspace's saved copy when `get_rubric` returns one). The plan itself is scored against the `marketing-plan` rubric (conventions, section 5; shipped copy in `references/marketing-plan-rubric.md`). Never score against a rubric written on the spot. When a prior scored audit exists, ingest its scores and date instead of re-scoring.
+6. **Adapters.**
+   - `analytics` (optional): funnel and retention numbers for Section 3. Without it, ask for the figures and mark each "supplied by the person".
+   - `search-console` (optional): organic baseline for Section 4.
+   - `crm` (optional): pipeline and win-rate figures for Section 8.
+   - `treg` (optional): keyword volume, SERPs, backlinks and competitor data for Section 4 and the market sizing. Without it, state what Treg would add and continue on the base path.
+   - `publish` (optional): used only when a decision to publish the plan to a private repository is answered yes.
+7. **Questions.** Ask only what Quiver and the adapters did not answer, and confirm what context already says in one line. The ten Task-Specific Questions at the end of this skill are the items to settle: funding state, team, budget, current channels, what is already done, what is in flight, tooling stack, beta or general availability, the most important thing to fix this quarter, and the most important thing to ignore. Anything still unconfirmed goes into Section 13's open decisions, and unknown blended CAC is the first of them.
 
 ## The three phases
 
@@ -60,7 +78,7 @@ Save each confirmed section to the progress file as you go. The skill is resumab
 
 Compile all 13 sections into `final_plan.md`. Run a verification pass: confirm cross-references (marketing-ideas idea numbers, related skills, MCP integrations) are accurate; check for machine-specific paths that shouldn't ship; ensure the brand voice matches what was captured in the strategic frame.
 
-Optionally offer to publish to a shared GitHub repo (e.g., `{client-org}/{client-context}/marketing/plan.md`) if the user wants to share it with the team.
+Optionally offer to publish to a **private GitHub repo** (e.g., `{client-org}/{client-context}/marketing/plan.md`), only with explicit client authorization to share this plan with that repo's members. Plans contain confidential budgets, metrics, and funding details. Before cloning, copying, committing, or pushing, verify private visibility and confirm client authorization; if either is missing or cannot be verified, keep the plan local and explain the blocker.
 
 ## The 13-section plan structure
 
@@ -94,6 +112,11 @@ Full primer in `references/aarrr-framework.md`. Quick rule:
 
 Brand and content are **cross-cutting**, not their own AARRR stage — they serve every stage.
 
+When the plan defines stage metrics, every rate divides matching closed
+windows: an activation rate counts only cohorts whose observation window has
+ended (a trial still inside its window is pending, not failed — keep it out of
+the denominator and label it pending).
+
 ## Marketing as investing — the north-star framing
 
 AARRR gives the plan its *structure*. This gives it its *spine*. Every plan should read as if written by someone who believes the following — and the exec summary and strategic frame should reflect it.
@@ -119,6 +142,8 @@ Before planning *how* to market, sanity-check *what* is being marketed. Score th
 | **Small problem** | Weakest — hard to justify attention or spend | Habit-forming but easy to churn on price; needs strong retention |
 
 Use it as a **strategic gate in Section 2 (Strategic frame)**: name which quadrant the product sits in. Big-and-frequent problems reward the compounding-portfolio approach most. If the product sits in a weaker quadrant, say so plainly — it constrains realistic CAC, channel mix, and the budget math downstream, and it belongs in Section 13's open decisions rather than being papered over.
+
+When the gate raises "is this market big enough?", size it with `references/market-sizing.md`: TAM/SAM/SOM, four triangulated methods (bottom-up, search-led, competitor-led, channel-led), a 10-factor attractiveness scorecard, and confidence-labeled ranges in place of single precise numbers.
 
 ## The current-state rubric
 
@@ -235,13 +260,12 @@ What separates a good plan from a generic one:
 - Padding the plan with skills/ideas the client doesn't actually need
 - Not acknowledging work the team has already done
 
-## Output format
+## Output
 
-The final deliverable is a single markdown file: `~/marketing-plans/{client-slug}/final_plan.md`.
-
-Headers (`## 1. Executive summary`, etc.) are H2 for clean Notion paste. Tables for any structured comparison (RACI, idea bank, ops stack). Status legend for the idea bank. Internal references to other sections use `§N` (e.g., "see §5 for Activation detail").
-
-Length expectation: ~8,000–12,000 words for a comprehensive plan. Shorter is fine if the client is early-stage with limited surface area; longer is fine if the client has years of history to acknowledge.
+- **Deliverable.** The 13-section plan in `references/plan-template.md`, with section headings as H2 for a clean paste into a document. Match the specificity of `references/example-quietude.md`, not its channel mix, lengths or numbers. Length follows "How exhaustive should the plan be?" below. Sections are reviewed one at a time in chat, as the method describes, and each confirmed section is saved before the next.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "Marketing plan: <client> <YYYY-MM-DD>", skill_used: "artemis:marketing-plan", tags: ["artemis", "marketing-plan", "<audience slug>"])`, created when intake finishes and updated with `update_artifact` as each section is confirmed, so the artifact is the progress record. Research gathered during intake goes to `save_research_entry`. Each 90-day move in Section 9 becomes `create_task` (dated, imperative, owner named). A revision of an approved plan is a new artifact titled with the revision number, with the earlier one left as it was.
+- **Score.** The finished plan is scored against the `marketing-plan` rubric, routed by conventions section 6. Section 3's company score is a separate figure from the plan score and is reported next to it, never added to it.
+- **Ends with.** When blended CAC is unknown, one `answer` decision first: "What is <company>'s blended CAC, including salaries, content, tools and retainers?" Then one `yes_no` decision: "Approve <artifact title> as the final plan?", with the score, the biggest reason and the evidence link (the research entry or metric the plan leans on most). A yes sets the artifact to the workspace's approved state with `update_artifact_status`. Publishing the plan to a repository is a separate `yes_no` decision, raised only when `publish` is connected, the repository is verified private and the client has authorized sharing this plan with that audience; a yes is carried out by `decisions` and completed with the result URL. This skill pushes nothing.
 
 ## File layout per plan
 
@@ -264,7 +288,7 @@ The full schema for `progress.md` and the resumption decision tree live in `refe
 - **`product-marketing`** — Run first. Captures positioning, ICP, voice in `.agents/product-marketing.md` so every section of the plan references the same foundation.
 - **`marketing-ideas`** — Source of the 139 tactics in Section 12.
 - **`customer-research`** — Deepens the ICP and voice-of-customer inputs that feed Section 2 (Strategic frame).
-- **`onboarding`** — Deep work on Section 5 (Activation).
+- **`onboarding-cro`** — Deep work on Section 5 (Activation).
 - **`emails`** — Deep work on Section 6 (Retention) + onboarding emails in Section 5.
 - **`referrals`** — Deep work on Section 7 (Referral).
 - **`pricing`** — Deep work on Section 8 (Revenue).

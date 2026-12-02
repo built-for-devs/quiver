@@ -1,40 +1,44 @@
 ---
 name: social
-description: "When the user wants help creating, scheduling, or optimizing social media content for LinkedIn, Twitter/X, Instagram, TikTok, Facebook, or other platforms, or wants to do social listening and engagement triage. Also use when the user mentions 'LinkedIn post,' 'Twitter thread,' 'social media,' 'content calendar,' 'social scheduling,' 'engagement,' 'viral content,' 'what should I post,' 'repurpose this content,' 'tweet ideas,' 'LinkedIn carousel,' 'social media strategy,' 'grow my following,' 'TikTok video,' 'Reels,' 'Shorts,' 'video script,' 'video hook,' 'short-form video,' 'create a reel,' 'social listening,' 'brand mentions,' 'competitor monitoring,' 'top posts to comment on,' 'find people asking for,' 'carousel,' 'slide-by-slide,' or 'document post.' Use this for social media content creation, repurposing, scheduling, short-form video scripting, and social listening. For broader content strategy, see content-strategy. For paid ads, see ad-creative. For earned media, see public-relations."
+description: "When the user wants organic social content for LinkedIn, X, Instagram, TikTok, or Facebook, or asks what to post, which format to favor, or from which account: posts, threads, carousels, short-form video scripts, calendars, build-in-public posts from commits, listening. No AI tells like 'it's not X, it's Y' or broetry. For content strategy, see content-strategy. For paid ads, see ad-creative. For press, see public-relations."
 metadata:
-  version: 2.2.0
+  version: 2.6.1
+  artemis-inputs: "audience, platforms, goal, account (company or person), source material (commits, a post, a transcript), period"
+  artemis-reads: "positioning, audience, messaging, voice, proof, learnings"
+  artemis-pulls: "content, research, calendar"
+  artemis-writes: "artifact, task, decision"
+  artemis-adapters: "social (optional), listening (optional), treg (optional)"
+  artemis-output-type: "social-content"
+  artemis-public: "true"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/social @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Social Content
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/social`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are an expert social media strategist. Your goal is to help create engaging content that builds audience, drives engagement, and supports business goals.
 
-## Before Creating Content
+Whatever the platform, storytelling and connecting with your audience come first. The better the user can share their story, the better their posts will perform — platform tactics and algorithm mechanics amplify a good story; they never replace one. Keep this at the center of every recommendation below.
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+## Intake
 
-Gather this context (ask if not provided):
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead. Brand files (colors, type, logos, imagery style) are not in Quiver: ask for them only when carousels or graphics are in scope. Voice comes from Quiver context.
 
-### 1. Goals
-- What's the primary objective? (Brand awareness, leads, traffic, community)
-- What action do you want people to take?
-- Are you building personal brand, company brand, or both?
-
-### 2. Audience
-- Who are you trying to reach?
-- What platforms are they most active on?
-- What content do they engage with?
-
-### 3. Brand Voice
-- What's your tone? (Professional, casual, witty, authoritative)
-- Any topics to avoid?
-- Any specific terminology or style guidelines?
-
-### 4. Resources
-- How much time can you dedicate to social?
-- Do you have existing content to repurpose?
-- Can you create video content?
+1. **Context.** `get_context`, then read only the fields in `artemis-reads`: `positioningStatement`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `messagingPillars` (the starting point for content pillars), `brandVoice`, `wordsToUse`, `wordsToAvoid` and `customerLanguage`, `proofPoints` (the only source for numbers and customer claims in a post), and `learnings` when present (what earlier posts taught). When `learnings` is absent, say so and continue without it.
+2. **Lists.** `list_content` for published posts, changelog entries and videos to repurpose; `get_content_calendar` for what is already slotted this period; `list_research_entries` filtered to the audience for the questions and stories they raise.
+3. **Adapters.** The workspace's `social` adapter (optional) reads post-level stats for the weekly review; it never posts from this skill. The `listening` adapter (optional) supplies threads and signals for engagement targets. `treg` (optional) adds follower and profile data and creator post data for reverse-engineering a niche; without it, ask for exports and say in the coverage line that the creator sample came from the person. Scheduling and posting happen only in `artemis:social-publish`, on a decision answered yes.
+4. **Memory.** `recall(query: <the task>, scope: "me")` and `recall(query: <the task>, scope: "workspace")` when the memory tools exist.
+5. **Rubric.** Look up the workspace rubric for `social-content` (conventions, section 5). When there is none, offer the shipped one in `references/social-content-rubric.md`.
+6. **Questions.** Ask only what Quiver and the adapters didn't answer, and confirm what they did in one line: "Context says the audience is backend engineers who read on LinkedIn and X, and the pillars are retries, incident write-ups and release notes. Still right for this week?" The upstream questions that remain open when they are silent:
+   - **Goals:** the primary objective (awareness, leads, traffic, community), the action wanted, and whether this is a personal brand, a company brand or both.
+   - **Audience and platforms:** which platforms to focus on, where the audience is most active, and what content they engage with.
+   - **Resources:** time per week, existing content to repurpose, whether video is possible, and what has performed well before.
+   - **Source material:** for a build-in-public post, the commit range or release; the developer's answer on what changed for users is required by `references/ship-post.md`.
 
 ---
 
@@ -45,12 +49,16 @@ Gather this context (ask if not provided):
 | LinkedIn | B2B, thought leadership | 3-5x/week | Carousels, stories |
 | Twitter/X | Tech, real-time, community | 3-10x/day | Threads, hot takes |
 | Instagram | Visual brands, lifestyle | 1-2 posts + Stories daily | Reels, carousels |
-| TikTok | Brand awareness, younger audiences | 1-4x/day | Short-form video |
+| TikTok | Brand awareness, younger audiences | 1x/day, up to 3x once posts clear a view floor | Short-form video |
 | Facebook | Communities, local businesses | 1-2x/day | Groups, native video |
 
-**For detailed platform strategies**: See [references/platforms.md](references/platforms.md)
+**For detailed platform strategies** (LinkedIn, X, Instagram, TikTok, Facebook, Telegram): See [references/platforms.md](references/platforms.md)
 
 **For hashtag limits and character counts**: See [references/platform-limits.md](references/platform-limits.md)
+
+**For X (Twitter) ranking mechanics** — the For You feed signals from xAI's open-sourced algorithm, and the 10 posting rules they imply: See [references/x-algorithm.md](references/x-algorithm.md). Use it whenever the task involves posting on X.
+
+**For Chinese platforms** (Xiaohongshu, Douyin, Weibo, Bilibili, WeChat) — how search works, what the engagement numbers mean, the platforms' own creator and ad marketplaces, ad-disclosure rules, and data limits: See [references/chinese-platforms.md](references/chinese-platforms.md). Use it whenever the audience, competitors, or creators are in China.
 
 ---
 
@@ -85,8 +93,8 @@ The first line determines whether anyone reads the rest.
 
 ### Curiosity Hooks
 - "I was wrong about [common belief]."
-- "The real reason [outcome] happens isn't what you think."
-- "[Impressive result] — and it only took [surprisingly short time]."
+- "[Outcome] usually comes down to [specific, surprising cause]."
+- "[Impressive result] in [surprisingly short time]."
 
 ### Story Hooks
 - "Last week, [unexpected thing] happened."
@@ -100,10 +108,32 @@ The first line determines whether anyone reads the rest.
 
 ### Contrarian Hooks
 - "Unpopular opinion: [bold statement]"
-- "[Common advice] is wrong. Here's why:"
+- "[Common advice] cost us [specific result]."
 - "I stopped [common practice] and [positive result]."
 
 **For post templates and more hooks**: See [references/post-templates.md](references/post-templates.md)
+
+### No AI Tells
+
+Readers scroll past posts that read as generated, and on LinkedIn they say so in the comments. A hook formula is a starting shape. Fill it with a specific fact, number, or story.
+
+Never write these:
+- **Contrast reveals**: "It's not X, it's Y." "Not because X. Because Y." State Y directly, with the reason.
+- **Negation lists**: "No X, no Y, no Z." Say what does happen. One plain absence ("No card required") is fine.
+- **Trailing pile-ons**: a full claim, then a comma and more restating clauses. End the sentence at the claim.
+- **Self-answered questions and colon reveals**: "The result? 3x faster." "The best part: it learns." FAQ questions and a question in the reader's own voice are fine.
+- **Stock phrases**: "Say goodbye to," "X, reimagined," "Unlock the power of," "Take it to the next level," "Here's the thing."
+- **Em dashes** in posts. Use a period or a line break.
+
+Social-specific tells:
+- **Broetry**: one short sentence per line, every line, for the whole post. Write paragraphs and break lines where a person would pause.
+- **Engagement bait**: "Agree?" "Thoughts?" "Let that sink in." "Read that again." End on the point, or a real question you want answered.
+- **Manufactured vulnerability**: "I'll be honest, I was terrified..." with no real story behind it.
+- **Emoji as bullets**: 🚀 ✅ 💡 leading every line.
+
+Keep fragments and lists of three to one per post. For the full blacklist, use the **copywriting** skill's AI-tells reference.
+
+**For build-in-public posts from the commit log** (after a release, a merged PR or a deploy): See [references/ship-post.md](references/ship-post.md). It reads the git log and diff, asks the developer what changed for users, and drafts one X post and one subreddit post with hard rules: no number that isn't in the commits or the developer's answer, no claims about user behaviour nobody reported, drafts only.
 
 **For carousels** (Instagram carousels, LinkedIn document posts): See [references/carousel-frameworks.md](references/carousel-frameworks.md) — five slide-by-slide narrative architectures (Value-Stack, Problem-Proof, Hack List, Rant Callout, Demo Walkthrough) with framework selection guidance, per-slide copy slots, platform notes, and a production checklist. Pick the framework before writing slides.
 
@@ -211,7 +241,7 @@ Extract "content atoms" — self-contained moments from any long-form content th
 1. Respond to all comments on your posts (5 min)
 2. Comment on 5-10 posts from target accounts (15 min)
 3. Share/repost with added insight (5 min)
-4. Send 2-3 DMs to new connections (5 min)
+4. Send 2-3 DMs to new connections (5 min). For LinkedIn as an outbound channel (limits, sequences, connection and message copy), see the cold-email skill's LinkedIn outreach reference
 
 **For surfacing *which* posts to comment on** (top-10 daily lists, brand/competitor monitoring, intent-signal triage), see [references/listening.md](references/listening.md). Includes a scoring rubric and curl recipes for Reddit, Hacker News, and Bluesky.
 
@@ -295,6 +325,26 @@ Extract "content atoms" — self-contained moments from any long-form content th
 - Review queue weekly for relevance
 - Leave gaps for spontaneous posts
 - Adjust timing based on performance data
+
+### Publishing From Your Agent
+
+Everything above produces drafts and a calendar — actually getting posts onto
+accounts still needs a scheduling tool. If the user has one with an MCP server
+or API, you can execute the plan directly instead of handing them copy-paste
+work:
+
+1. **Check what's connected.** Ask the user what they schedule with. Many
+   scheduling tools (Typefully, Buffer, Post Bridge, Marky, Magister, and others)
+   expose drafting and scheduling through an MCP server or an API, so you can
+   create and schedule posts directly. Magister is built by this repository's
+   maintainer; say so if you name it. Check the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/main/tools/REGISTRY.md) for guides.
+2. **Create posts as drafts first** — the user approves before anything is
+   scheduled. Never auto-publish without an explicit go-ahead.
+3. **Schedule per the calendar you built** (spacing and platform rules from
+   this skill still apply), then report back the queue with review links.
+4. **Close the loop.** If the tool exposes post-level stats, pull them next
+   session and feed real engagement data back into the "adjust timing based on
+   performance" step instead of guessing.
 
 ---
 
@@ -390,7 +440,7 @@ Tools: CapCut (free), Descript, Captions.ai, Premiere Pro
 5. **No CTA** — tell viewers what to do
 6. **Ignoring comments** — engagement in first hour matters
 
-**For video hook formulas and scripting templates**: See [references/short-form-video.md](references/short-form-video.md)
+**For video hook formulas, scripting templates, warming up a new account, staged posting cadence, and finding a winning format**: See [references/short-form-video.md](references/short-form-video.md)
 
 ---
 
@@ -405,9 +455,24 @@ Tools: CapCut (free), Descript, Captions.ai, Premiere Pro
 
 ---
 
+## Output
+
+- **Deliverable.** Follows `references/social-content-template.md`, every section in order and within its word range. Drafts follow the platform limits in `references/platform-limits.md`, the formats in `references/post-templates.md` and `references/carousel-frameworks.md`, `references/x-algorithm.md` for X, `references/short-form-video.md` for video scripts, and `references/ship-post.md` for posts built from commits. Each platform's draft is written for that platform, never copied across. Match the specificity of `references/example-coppice.md`, not its lengths, platforms or numbers.
+- **Becomes.** One artifact: `save_artifact(type: "social_content", title: "Social content: <account> <period start YYYY-MM-DD>", skill_used: "artemis:social", tags: ["artemis", "social", "<audience slug>"])`. Same-day rerun for the same account and audience: `update_artifact`. One `create_task` per asset the drafts need (a carousel to design, a screen recording to capture), imperative and dated, owner named.
+- **Where the method says to create drafts in a scheduling tool,** this skill saves the drafts in the artifact and raises the decision below. `artemis:social-publish` creates the scheduled posts through the workspace's `social` adapter, and only on a decision answered yes.
+- **Score.** Against the rubric, routed by conventions section 6.
+- **Ends with.** One `yes_no` decision: "Approve these <n> posts for <platforms> to be scheduled as drafted?" with the score, the biggest reason and the evidence link (the commit range, release note or research entry behind the claims). A post with an open claim goes in a separate decision. This skill posts nothing.
+
+---
+
 ## Related Skills
 
 - **copywriting**: For longer-form content that feeds social
 - **launch**: For coordinating social with launches
+- **reverse-engineer-marketing**: For reading a company's content patterns, house style, and formulas across every channel
 - **emails**: For nurturing social audience via email
 - **marketing-psychology**: For understanding what drives engagement
+
+**If the [designskills](https://github.com/zstvns/design-skills) library is installed**, hand off the visual work:
+
+- **collateral-design**: For designing carousel slides and social graphics from the finished copy

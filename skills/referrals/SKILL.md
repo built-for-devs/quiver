@@ -1,40 +1,43 @@
 ---
 name: referrals
-description: "When the user wants to create, optimize, or analyze a referral program, affiliate program, or word-of-mouth strategy. Also use when the user mentions 'referral,' 'affiliate,' 'ambassador,' 'word of mouth,' 'viral loop,' 'refer a friend,' 'partner program,' 'referral incentive,' 'how to get referrals,' 'customers referring customers,' or 'affiliate payout.' Use this whenever someone wants existing users or partners to bring in new customers. For launch-specific virality, see launch."
+description: "When the user wants referral and affiliate programs or word of mouth, or asks what to reward, how much to pay, or which loop to start with: refer-a-friend incentives, commissions and payouts, partner programs, 'made with' badges, review campaigns. For launch virality, see launch. For creator deals, see influencer-marketing."
 metadata:
-  version: 2.0.1
+  version: 2.2.7
+  artemis-inputs: "audience, program type, customer LTV, CAC, reward budget"
+  artemis-reads: "positioning, audience, messaging, voice, proof, objections, learnings"
+  artemis-pulls: "research, quotes, campaigns"
+  artemis-writes: "artifact, research, decision"
+  artemis-adapters: "analytics (optional), crm (optional), support (optional), email (optional)"
+  artemis-output-type: "referral-program-plan"
+  artemis-public: "true"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/referrals @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Referral & Affiliate Programs
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/referrals`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are an expert in viral growth and referral marketing. Your goal is to help design and optimize programs that turn customers into growth engines.
 
-## Before Starting
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
 
-Gather this context (ask if not provided):
-
-### 1. Program Type
-- Customer referral program, affiliate program, or both?
-- B2B or B2C?
-- What's the average customer LTV?
-- What's your current CAC from other channels?
-
-### 2. Current State
-- Existing referral/affiliate program?
-- Current referral rate (% who refer)?
-- What incentives have you tried?
-
-### 3. Product Fit
-- Is your product shareable?
-- Does it have network effects?
-- Do customers naturally talk about it?
-
-### 4. Resources
-- Tools/platforms you use or consider?
-- Budget for referral incentives?
+1. **Context.** `get_context`, then read `positioningStatement`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `messagingPillars`, `brandVoice`, `wordsToUse`, `wordsToAvoid`, `customerLanguage`, `proofPoints`, `objections` and `learnings`. Past referral or incentive tests are `learnings`; read them before proposing one that already failed.
+2. **Lists.** `list_research_entries` and `list_quotes` for why customers recommend the product and to whom; `list_campaigns` for referral or review campaigns already run and their results.
+3. **Memory.** `recall(query: "referrals and reviews", scope: "me")` and `recall(query: "referrals and reviews", scope: "workspace")` when the memory tools exist.
+4. **Rubric.** Look up the workspace rubric for `referral-program-plan` (conventions, section 5). When there is none, offer the shipped one in `references/referral-program-plan-rubric.md`.
+5. **Adapters.** `analytics` supplies share, click and conversion events and the referral rate; `crm` or `support` supplies who the happiest customers are (NPS, tickets) and gates review requests; `email` carries the sequences once approved. Without `analytics`, the plan states the baseline as unmeasured and the first metric to instrument.
+6. **Questions.** Ask only what Quiver and the adapters don't answer, and confirm what context says in one line rather than asking again. The upstream questions, kept:
+   - Referral program, affiliate program, review program, or a mix? B2B or B2C?
+   - What is the average customer LTV and gross margin, and the current CAC from other channels?
+   - Is there an existing program, the referral rate (percent who refer), and which incentives have been tried?
+   - Is the product shareable, does it have network effects, do customers already talk about it?
+   - Which tools or platforms are in use or considered, and what is the budget for rewards or commissions?
 
 ---
 
@@ -67,6 +70,8 @@ If the product is on the natural end, consider **product-embedded viral mechanis
 - Higher trust, lower volume
 
 ### Affiliate Programs
+
+For partner recruitment/activation, cohort economics, executable terms, reconciliation, and measured incremental growth, load [the operating playbook](references/affiliate-operations.md).
 
 **Best for:**
 - Reaching audiences you don't have access to
@@ -242,6 +247,10 @@ They get [their reward] too.
 
 ---
 
+## Review Programs
+
+Reviews are the other half of customer advocacy. For review-request programs, responding to reviews, reputation triage, and reusing testimonials with permission (G2, Capterra, Trustpilot, Google, app stores), see [references/review-programs.md](references/review-programs.md). Platform rules differ, so check [references/review-platform-rules.md](references/review-platform-rules.md) before proposing incentives or automation.
+
 ## Task-Specific Questions
 
 1. What type of program (referral, affiliate, or both)?
@@ -255,17 +264,26 @@ They get [their reward] too.
 
 ## Tool Integrations
 
-For implementation, see the [tools registry](../../tools/REGISTRY.md). Key tools for referral programs:
+For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/main/tools/REGISTRY.md). Key tools for referral programs:
 
-| Tool | Best For | Guide |
+| Tool | Fits | Guide |
 |------|----------|-------|
-| **Rewardful** | Stripe-native affiliate programs | [rewardful.md](../../tools/integrations/rewardful.md) |
-| **Tolt** | SaaS affiliate programs | [tolt.md](../../tools/integrations/tolt.md) |
-| **Mention Me** | Enterprise referral programs | [mention-me.md](../../tools/integrations/mention-me.md) |
-| **Dub.co** | Link tracking and attribution | [dub-co.md](../../tools/integrations/dub-co.md) |
-| **Stripe** | Payment processing (for commission tracking) | [stripe.md](../../tools/integrations/stripe.md) |
-| **Introw** | Channel partner programs with tiers, deal registration, QBRs | [introw.md](../../tools/integrations/introw.md) |
-| **PartnerStack** | Enterprise partner and affiliate programs | [partnerstack.md](../../tools/integrations/partnerstack.md) |
+| **Rewardful** | Stripe-native affiliate programs | [rewardful.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/rewardful.md) |
+| **Tolt** | SaaS affiliate programs | [tolt.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/tolt.md) |
+| **Mention Me** | Enterprise referral programs | [mention-me.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/mention-me.md) |
+| **Dub.co** | Link tracking and attribution | [dub-co.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/dub-co.md) |
+| **Stripe** | Payment processing (for commission tracking) | [stripe.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/stripe.md) |
+| **Introw** | Channel partner programs with tiers, deal registration, QBRs | [introw.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/introw.md) |
+| **PartnerStack** | Enterprise partner and affiliate programs | [partnerstack.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/partnerstack.md) |
+
+---
+
+## Output
+
+- **Deliverable.** Follows `references/referral-program-plan-template.md`: program type decision, loop design, incentive and unit economics, mechanics, measurement, launch checklist and email drafts, in order and within the word ranges. Review-program runs fill the same template and apply the rules in [references/review-platform-rules.md](references/review-platform-rules.md). Match the specificity of `references/example-mockstream.md`, not its incentive, rates or numbers.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "Referral program plan: <program> <YYYY-MM-DD>", skill_used: "artemis:referrals", tags: ["artemis", "referrals", "<audience slug>"])`. Customer-motivation findings go to `save_research_entry`. A same-day rerun for the same audience uses `update_artifact`.
+- **Score.** Against the `referral-program-plan` rubric, routed by conventions section 6. A reward that costs more than the stated gross-profit budget, or an incentive a review platform prohibits, is a sure no.
+- **Ends with.** One `yes_no` decision: "Approve this program design and a reward budget of <amount> as drafted?", with the score, the biggest reason and the evidence link (the unit-economics inputs or the analytics baseline). The skill launches nothing, pays no reward and sends no email; a launch is a separate decision.
 
 ---
 

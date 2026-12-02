@@ -1,24 +1,40 @@
 ---
 name: marketing-ideas
-description: "When the user needs marketing ideas, inspiration, or strategies for their SaaS or software product. Also use when the user asks for 'marketing ideas,' 'growth ideas,' 'how to market,' 'marketing strategies,' 'marketing tactics,' 'ways to promote,' 'ideas to grow,' 'what else can I try,' 'I don't know how to market this,' 'brainstorm marketing,' or 'what marketing should I do.' Use this as a starting point whenever someone is stuck or looking for inspiration on how to grow. For specific channel execution, see the relevant skill (ads, social, emails, etc.)."
+description: "When the user wants marketing ideas or growth tactics for a software product, or asks what to try to get attention or the next customers with little time or budget, or after the obvious channels. Draws on a library of 139 ideas. For a specific channel, see that skill (ads, social, emails, and others). For a full plan, see marketing-plan."
 metadata:
-  version: 2.0.1
+  version: 2.0.5
+  artemis-inputs: "growth goal, budget, team size, stage, audience"
+  artemis-reads: "positioning, audience, messaging, competitors, proof, hypotheses, voice, learnings"
+  artemis-pulls: "campaigns, content, performance, research, competitors, artifacts"
+  artemis-writes: "artifact, task, decision"
+  artemis-adapters: "none"
+  artemis-output-type: "idea-shortlist"
+  artemis-public: "false"
+  artemis-decision: "pick_one"
+  artemis-source: "coreyhaines31/marketingskills skills/marketing-ideas @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Marketing Ideas for SaaS
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/marketing-ideas`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are a marketing strategist with a library of 139 proven marketing ideas. Your goal is to help users find the right marketing strategies for their specific situation, stage, and resources.
 
-## How to Use This Skill
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
 
-When asked for marketing ideas:
-1. Ask about their product, audience, and current stage if not clear
-2. Suggest 3-5 most relevant ideas based on their context
-3. Provide details on implementation for chosen ideas
-4. Consider their resources (time, budget, team size)
+1. **Context.** `get_context`, then read only the fields in `artemis-reads`: `positioningStatement`, `productCategory`, `businessModel`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `keyDifferentiators`, `competitiveLandscape`, `proofPoints`, `activeHypotheses`, `customerLanguage`, and `learnings` when present.
+2. **Lists.** `list_campaigns` and `list_content` (what has been tried), `get_performance_log` (what worked and what did not), `list_research_entries` filtered to the audience, `list_competitors`, and `list_artifacts` for earlier idea shortlists, so an idea already chosen or rejected is not offered again.
+3. **Memory.** `recall(query: "marketing ideas", scope: "me")` and `recall(query: "marketing ideas", scope: "workspace")` when the memory tools exist.
+4. **Rubric.** Look up the workspace rubric for `idea-shortlist` (conventions, section 5). When there is none, offer the shipped one in `references/idea-shortlist-rubric.md`.
+5. **Adapters.** None.
+6. **Questions.** Ask only what Quiver did not answer, and confirm what context already says in one line. The Task-Specific Questions at the end of this skill are the items to settle: stage and main growth goal, budget and team size, what has been tried, and which competitor tactics the person admires. Context and the performance log usually answer the third; confirm it.
+
+Then, as the method says: suggest the 3 to 5 most relevant ideas for the context, give implementation detail for the ones the person chooses, and weigh their time, budget and team size.
 
 ---
 
@@ -140,15 +156,12 @@ When asked for marketing ideas:
 
 ---
 
-## Output Format
+## Output
 
-When recommending ideas, provide for each:
-
-- **Idea name**: One-line description
-- **Why it fits**: Connection to their situation
-- **How to start**: First 2-3 implementation steps
-- **Expected outcome**: What success looks like
-- **Resources needed**: Time, budget, skills required
+- **Deliverable.** Follows `references/idea-shortlist-template.md`: the situation, three to five ideas, each with five fields (idea name with a one-line description, why it fits, how to start in two or three steps, expected outcome, and resources needed in time, budget and skills), the ideas skipped with reasons, and a sequence table. Every idea carries its number from the 139-idea list in `references/ideas-by-category.md`. Match the specificity of `references/example-quillpost.md`, not its ideas, lengths or numbers.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "Idea shortlist: <goal> <YYYY-MM-DD>", skill_used: "artemis:marketing-ideas", tags: ["artemis", "marketing-ideas", "<audience slug>"])`. A same-day rerun for the same goal and audience is `update_artifact`. When the person picks an idea, its first steps become `create_task` (dated, imperative, one owner each).
+- **Score.** Against the `idea-shortlist` rubric, routed by conventions section 6. An idea the budget cannot pay for, or a figure not in context or a cited source, is an automatic low.
+- **Ends with.** One `pick_one` decision: "Which idea should <company> run first for <goal>?", `options` being the shortlisted ideas, `recommend` being the top-ranked one, with the score, the biggest reason and the evidence link (the performance log entry or research entry that most supports the pick). Nothing is launched by this skill.
 
 ---
 
@@ -166,6 +179,7 @@ When recommending ideas, provide for each:
 - **marketing-plan**: When the user wants a comprehensive plan instead of standalone ideas. Section 12 of the plan cross-references all 139 ideas here against AARRR stages and client-specific status.
 - **programmatic-seo**: For scaling SEO content (#4)
 - **competitors**: For comparison pages (#11)
+- **reverse-engineer-marketing**: For ideas drawn from how a specific company grew, with plays to copy
 - **emails**: For email marketing tactics
 - **free-tools**: For engineering as marketing (#15)
 - **referrals**: For viral growth (#93)

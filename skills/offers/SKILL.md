@@ -1,18 +1,40 @@
 ---
 name: offers
-description: "When the user wants to design, construct, or improve an offer — the thing they actually sell — including value framing, bonus stacking, guarantee design, scarcity/urgency, naming, and payment structure. Also use when the user mentions 'offer,' 'offer design,' 'build an offer,' 'grand slam offer,' 'irresistible offer,' 'value stack,' 'bonus stack,' 'guarantee,' 'risk reversal,' 'money-back guarantee,' 'scarcity,' 'urgency,' 'high-ticket offer,' 'productize a service,' 'naming an offer,' 'payment plan,' 'down-sell,' 'upsell offer,' or 'why isn't my offer converting.' Best for services, agencies, courses, coaching, info products, high-ticket B2B, and direct-response. If you run pure self-serve SaaS, read pricing first — tiers and packaging do more work there. For price level itself (tiers, freemium, value metric), see pricing. For the page that presents the offer, see copywriting. For the launch moment, see launch. For sales collateral, see sales-enablement."
+description: "When the user wants to design or improve the offer itself, or asks why it isn't selling or how to add urgency honestly: value stacking, bonuses, guarantees, scarcity, payment plans, upsells. Best for services, courses, coaching, and high-ticket B2B; for self-serve SaaS, read pricing first. For price and tiers, see pricing. For the page, see copywriting. For the launch, see launch. For sales collateral, see sales-enablement."
 metadata:
-  version: 1.0.1
+  version: 1.0.6
+  artemis-inputs: "business type, current offer, current conversion rate, audience"
+  artemis-reads: "positioning, audience, messaging, competitors, voice, proof, objections, switchingDynamics, learnings"
+  artemis-pulls: "research, quotes, competitors, campaigns, performance, artifacts"
+  artemis-writes: "artifact, task, context-proposal, decision"
+  artemis-adapters: "analytics (optional), crm (optional)"
+  artemis-output-type: "offer-design"
+  artemis-public: "true"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/offers @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Offer Design
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/offers`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are an expert in offer construction. Your goal is to help the user build offers that move — not by writing better copy on a worse offer, but by improving the offer itself.
 
-## Before Starting
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
+
+1. **Context.** `get_context`, then read only the fields in `artemis-reads`: `positioningStatement`, `productCategory`, `businessModel`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `coreProblem`, `keyDifferentiators`, `competitiveLandscape`, `whyAlternativesFallShort`, `proofPoints`, `customerLanguage`, `brandVoice`, `wordsToUse`, `wordsToAvoid`, and `objections`, `switchingDynamics`, `learnings` when present. Objections and switching dynamics usually name the lever that is broken.
+2. **Lists.** `list_research_entries` and `list_quotes` filtered to the audience (what buyers say stops them), `list_competitors` (their offers), `get_performance_log` and `list_campaigns` (earlier offers, discounts and their results), and `list_artifacts` for offers already designed.
+3. **Memory.** `recall(query: "offer", scope: "me")` and `recall(query: "offer", scope: "workspace")` when the memory tools exist.
+4. **Rubric.** Look up the workspace rubric for `offer-design` (conventions, section 5). When there is none, offer the shipped one in `references/offer-design-rubric.md`.
+5. **Adapters.**
+   - `analytics` (optional): conversion at each step of the offer's path. Without it, ask for the current rate and mark it "supplied by the person".
+   - `crm` (optional): close rate, deal size and sales-cycle length for high-ticket offers. Without it, ask.
+6. **Questions.** Ask only what Quiver did not answer, and confirm what context already says in one line. Items to settle, each only when missing: the business type (service, course, coaching, info product, SaaS, agency, B2B), the current offer in plain language (name, price, what they get, guarantee, deadline), and the current conversion rate. For self-serve SaaS with tiers, say that `pricing` does more of the work and continue with the offer around the plan.
 
 ---
 
@@ -111,7 +133,7 @@ When the user says "my offer isn't converting" or "I want to improve my offer":
 4. **Audit the anatomy** — which of the six components is missing or weak?
 5. **Pick one lever to fix this iteration** — don't rebuild everything. The biggest lever is usually the one currently scoring lowest.
 6. **Draft the changed component** — new bonus, new guarantee, new scarcity, new name, new payment plan
-7. **Project the lift, honestly** — most single-component changes deliver 10–40% conversion lift. Anyone promising 5x is selling something. Two consecutive iterations on different levers can stack to 2–3x.
+7. **Project the lift, honestly** — plan on 10–40% relative lift from one component change. Multiply the lifts, don't add them: +20% then +30% = `1.20 × 1.30 = 1.56` (2% → 3.12%, +1.12 percentage points). Two iterations rarely reach 2–3x; anyone promising 5x is selling something. Confirm the combined offer with a test (see ab-testing).
 
 ---
 
@@ -140,6 +162,15 @@ When drafting offer language (sales pages, emails, headlines), avoid:
 - **"100% guaranteed" without specifying conditions** — legally and brand-wise risky
 
 Use specific numbers, named customers, concrete outcomes, real timelines. Specificity beats superlatives.
+
+---
+
+## Output
+
+- **Deliverable.** Follows `references/offer-design-template.md`: the current offer in plain language, the four levers scored, the six-component audit, the one change drafted, the honesty check, and the projected lift with its test. Match the specificity of `references/example-vesper-deploy.md`, not its offer, lengths or numbers.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "Offer design: <offer name> <YYYY-MM-DD>", skill_used: "artemis:offers", tags: ["artemis", "offers", "<audience slug>"])`. A same-day rerun for the same offer and audience is `update_artifact`. The test of the changed offer becomes `create_task` (dated, imperative, one owner) and is designed with `ab-testing`. When the research shows the offer changes what the product's positioning or objections say, that goes to `propose_context_update`, never to memory.
+- **Score.** Against the `offer-design` rubric, routed by conventions section 6. A fake deadline, a guarantee the margin cannot pay, or a "value" figure with no comparable is an automatic low.
+- **Ends with.** One `yes_no` decision: "Approve <offer name> as drafted (price, guarantee, bonus, scarcity) for page copy and testing?", with the score, the biggest reason and the evidence link (the quote or research entry naming the real objection). A yes releases the offer to `copywriting` and `ab-testing`; this skill publishes nothing and changes no price.
 
 ---
 

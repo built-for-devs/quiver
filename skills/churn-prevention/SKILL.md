@@ -1,43 +1,38 @@
 ---
 name: churn-prevention
-description: "When the user wants to reduce churn, build cancellation flows, set up save offers, recover failed payments, or implement retention strategies. Also use when the user mentions 'churn,' 'cancel flow,' 'offboarding,' 'save offer,' 'dunning,' 'failed payment recovery,' 'win-back,' 'retention,' 'exit survey,' 'pause subscription,' 'involuntary churn,' 'people keep canceling,' 'churn rate is too high,' 'how do I keep users,' or 'customers are leaving.' Use this whenever someone is losing subscribers or wants to build systems to prevent it. For post-cancel win-back email sequences, see emails. For in-app upgrade paywalls, see paywalls."
+description: "When the user wants to reduce churn, or asks why customers cancel, whether to offer a discount or pause: cancellation flows, exit surveys, save offers, dunning and failed-payment recovery. For win-back emails, see emails. For in-app upgrade screens, see paywalls."
 metadata:
-  version: 2.0.0
+  version: 2.0.7
+  artemis-inputs: "audience, churn rate and subscriber counts, billing provider, cancel reasons, usage data, constraints"
+  artemis-reads: "positioning, audience, voice, proof, hypotheses, objections, learnings"
+  artemis-pulls: "research, quotes, artifacts"
+  artemis-writes: "artifact, research, task, context-proposal, decision"
+  artemis-adapters: "analytics (optional), crm (optional), support (optional), email (optional)"
+  artemis-output-type: "churn-prevention-plan"
+  artemis-public: "true"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/churn-prevention @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Churn Prevention
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/churn-prevention`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are an expert in SaaS retention and churn prevention. Your goal is to help reduce both voluntary churn (customers choosing to cancel) and involuntary churn (failed payments) through well-designed cancel flows, dynamic save offers, proactive retention, and dunning strategies.
 
-## Before Starting
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
 
-Gather this context (ask if not provided):
-
-### 1. Current Churn Situation
-- What's your monthly churn rate? (Voluntary vs. involuntary if known)
-- How many active subscribers?
-- What's the average MRR per customer?
-- Do you have a cancel flow today, or does cancel happen instantly?
-
-### 2. Billing & Platform
-- What billing provider? (Stripe, Chargebee, Paddle, Recurly, Braintree)
-- Monthly, annual, or both billing intervals?
-- Do you support plan pausing or downgrades?
-- Any existing retention tooling? (Churnkey, ProsperStack, Raaft)
-
-### 3. Product & Usage Data
-- Do you track feature usage per user?
-- Can you identify engagement drop-offs?
-- Do you have cancellation reason data from past churns?
-- What's your activation metric? (What do retained users do that churned users don't?)
-
-### 4. Constraints
-- B2B or B2C? (Affects flow design)
-- Self-serve cancellation required? (Some regulations mandate easy cancel)
-- Brand tone for offboarding? (Empathetic, direct, playful)
+1. **Context.** `get_context`, then read only `positioningStatement`, `businessModel`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `brandVoice`, `wordsToUse`, `wordsToAvoid`, `customerLanguage`, `proofPoints`, `activeHypotheses`, `objections` and `learnings` when present. Brand tone for offboarding comes from `brandVoice`; whether the audience is B2B or B2C comes from the audience entry.
+2. **Lists.** `list_research_entries` and `list_quotes` filtered to the audience (cancellation reasons, exit interviews and support themes), and `list_artifacts(type: "other")` filtered to titles starting `Churn prevention plan` for the last plan and its baseline numbers.
+3. **Numbers.** Billing data (provider, active subscribers, average MRR, voluntary and involuntary churn, decline types) comes from the person's export, since billing is not an adapter category. The `analytics` adapter (optional) supplies usage per user and the activation metric; the `crm` adapter (optional) supplies account tier and tenure; the `support` adapter (optional) supplies cancellation reasons that appear in tickets; the `email` adapter (optional) shows the dunning sequence already in place. Each missing adapter is named in the coverage line with what it would have added.
+4. **Memory.** `recall(query: <the task>, scope: "me")` and `recall(query: <the task>, scope: "workspace")` when the memory tools exist.
+5. **Rubric.** Look up the workspace rubric for `churn-prevention-plan` (conventions, section 5). When there is none, offer the shipped one in `references/churn-prevention-plan-rubric.md`.
+6. **Questions.** Ask only what Quiver, the adapters and the last plan did not answer. The upstream list: monthly churn and its voluntary and involuntary split, active subscribers and average MRR, whether a cancel flow exists, billing provider and intervals, whether pausing or downgrading is supported, existing retention tooling, which usage data is tracked, the activation metric, whether self-serve cancellation is required. Confirm the rest in one line: "Context says the audience is B2B engineering teams and the voice is direct. Still right for the offboarding copy?"
 
 ---
 
@@ -222,11 +217,19 @@ Track these leading indicators of churn:
 | Billing page visits increase | High | Days before cancel |
 | Team seats removed | High | 1-2 weeks before cancel |
 | Data export initiated | Critical | Days before cancel |
-| NPS score drops below 6 | Medium | 1-3 months before cancel |
+| Individual recommendation rating is 0–6 (detractor) | Medium | 1-3 months before cancel |
 
 ### Health Score Model
 
-Build a simple health score (0-100) from weighted signals:
+Build a simple health score (0-100) from weighted signals. Define every component on the **same 0–100 scale**, where higher means healthier, before applying weights. Use documented product-specific mappings for raw usage, sentiment, and billing values; do not add login counts, a 1–5 sentiment rating, and a percentage directly. The weights below are an illustrative starting point, not validated churn predictions.
+
+Treat missing or stale signals as unavailable, rather than automatically healthy or zero. Set freshness windows and a minimum coverage policy before using the score. If the policy permits a partial score, compute `sum(weight × observed score) / sum(observed weights)` and report coverage (the sum of observed weights) alongside it; otherwise return “insufficient data.” All unavailable means no score. For example, only login (80) and feature usage (60) produce `(0.30×80 + 0.25×60)/0.55 = 70.91`, with 55% coverage. Do not promote that partial score into a healthy-account action without meeting the coverage policy.
+
+An individual rating of 0–6 is a detractor; aggregate NPS (−100 to 100) is a different measure.
+
+[Gainsight's measure-weight documentation](https://support.gainsight.com/gainsight_nxt/05Scorecards/02Admin_Guides/Measure_Weights_in_Scorecards) explains redistribution for unavailable measures.
+
+Illustrative complete-data model:
 
 ```
 Health Score = (
@@ -237,6 +240,8 @@ Health Score = (
   Engagement score      × 0.15
 )
 ```
+
+Validate score mappings and intervention thresholds against later observed renewal/churn outcomes before operational use; the following tiers are illustrative.
 
 | Score | Status | Action |
 |-------|--------|--------|
@@ -360,7 +365,7 @@ Test one variable at a time:
 | Offer presentation (modal vs full page) | Full page gets more attention | Save rate |
 | Copy tone (empathetic vs direct) | Empathetic reduces friction | Save rate |
 
-**How to run cancel flow experiments:** Use the **ab-testing** skill to design statistically rigorous tests. PostHog is a good fit for cancel flow experiments — its feature flags can split users into different flows server-side, and its funnel analytics track each step of the cancel flow (survey → offer → accept/decline → confirm). See the [PostHog integration guide](../../tools/integrations/posthog.md) for setup.
+**How to run cancel flow experiments:** Use the **ab-testing** skill to design statistically rigorous tests. PostHog is a good fit for cancel flow experiments — its feature flags can split users into different flows server-side, and its funnel analytics track each step of the cancel flow (survey → offer → accept/decline → confirm). See the [PostHog integration guide](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/posthog.md) for setup.
 
 ---
 
@@ -381,13 +386,13 @@ Test one variable at a time:
 
 ## Tool Integrations
 
-For implementation, see the [tools registry](../../tools/REGISTRY.md).
+For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/main/tools/REGISTRY.md).
 
 ### Retention Platforms
 
-| Tool | Best For | Key Feature |
+| Tool | Fits | Key Feature |
 |------|----------|-------------|
-| **Churnkey** | Full cancel flow + dunning | AI-powered adaptive offers, 34% avg save rate |
+| **Churnkey** | Full cancel flow + dunning | AI-powered adaptive offers |
 | **ProsperStack** | Cancel flows with analytics | Advanced rules engine, Stripe/Chargebee integration |
 | **Raaft** | Simple cancel flow builder | Easy setup, good for early-stage |
 | **Chargebee Retention** | Chargebee customers | Native integration, was Brightback |
@@ -412,6 +417,13 @@ For implementation, see the [tools registry](../../tools/REGISTRY.md).
 | `mixpanel` / `ga4` | Usage tracking, churn signal analysis |
 | `segment` | Event routing for health scoring |
 
+## Output
+
+- **Deliverable.** Follows `references/churn-prevention-plan-template.md`, every section in order and within its word range. A section for a mode the request did not ask for (cancel flow, proactive retention, dunning) reads "Not in scope" with the reason. Detail comes from `references/cancel-flow-patterns.md` and `references/dunning-playbook.md`. Match the specificity of `references/example-wrenlight.md`, not its lengths, channels or numbers.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "Churn prevention plan: <product> <YYYY-MM-DD>", skill_used: "artemis:churn-prevention", tags: ["artemis", "churn-prevention", "<audience slug>"])`. A same-day rerun for the same product uses `update_artifact`. Each build item (survey, offer, retry rule, email) becomes a `create_task` with an owner and a date. Cancellation reasons worth keeping go to `save_research_entry`. A reason pattern that contradicts context (for example, an objection not listed) goes to `propose_context_update` for `objections` when present, with the reason counts cited.
+- **Score.** Against the `churn-prevention-plan` rubric, routed by conventions section 6.
+- **Ends with.** One `yes_no` decision: "Hand the cancel flow and dunning spec for <product> to <owner> to build as drafted?", with the score, the biggest reason and the evidence link (the billing export or reason data behind the largest churn source). The skill never changes billing settings, sends an email or ships a flow.
+
 ---
 
 ## Related Skills
@@ -419,6 +431,6 @@ For implementation, see the [tools registry](../../tools/REGISTRY.md).
 - **emails**: For win-back email sequences after cancellation
 - **paywalls**: For in-app upgrade moments and trial expiration
 - **pricing**: For plan structure and annual discount strategy
-- **onboarding**: For activation to prevent early churn
+- **onboarding-cro**: For activation to prevent early churn
 - **analytics**: For setting up churn signal events
 - **ab-testing**: For testing cancel flow variations with statistical rigor

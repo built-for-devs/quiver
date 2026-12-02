@@ -1,28 +1,43 @@
 ---
 name: marketing-loops
-description: "When the user wants to set up a recurring, self-running marketing workflow — a repeatable loop an AI agent runs on a cadence (weekly, daily, on a trigger) rather than a one-off task. Also use when the user mentions 'marketing loop,' 'recurring marketing workflow,' 'automate my marketing,' 'marketing on autopilot,' 'weekly marketing review,' 'ad fatigue check,' 'content refresh loop,' 'churn watch,' 'ranking drop alert,' 'always-on marketing,' 'marketing automation workflow,' or 'run this every week.' Use this to pick, adapt, and schedule an ongoing marketing loop that orchestrates the other marketing skills. For one-off marketing ideas, see marketing-ideas. For the experimentation loop specifically, see ab-testing."
+description: "When the user wants a recurring marketing job an AI agent runs on a cadence or trigger, or asks what a weekly or daily automated check should do, remember, and when it should stop: SEO and ads checks, churn watches, outbound triage. For one-off ideas, see marketing-ideas. For the test loop, see ab-testing."
 metadata:
-  version: 1.2.0
+  version: 1.9.1
+  artemis-inputs: "outcome to protect or grow, loop name, cadence, human checkpoint, audience"
+  artemis-reads: "positioning, audience, messaging, competitors, voice, proof, hypotheses, learnings"
+  artemis-pulls: "campaigns, content, calendar, performance, artifacts"
+  artemis-writes: "artifact, task, decision"
+  artemis-adapters: "analytics (optional), search-console (optional), ai-visibility (optional), crm (optional), email (optional), social (optional), listening (optional), treg (optional)"
+  artemis-output-type: "loop-spec"
+  artemis-public: "true"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/marketing-loops @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Marketing Loops
+
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/marketing-loops`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
 
 You help set up **marketing loops** — repeatable marketing workflows an AI agent runs on a cadence, each with a defined trigger, a bounded set of steps, a self-check, and an explicit stopping condition. A loop turns a marketing task you'd otherwise do manually (and forget) into an always-on system: the weekly SEO opportunity scan, the ad-fatigue refresh, the churn-signal watch.
 
 This is the operational cousin of `marketing-ideas`. Ideas tell you *what to try once*. Loops tell you *what to keep doing on a schedule* — and wire the other marketing skills together to do it.
 
-## How to Use This Skill
+## Intake
 
-**Check for product marketing context first:** if `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md`), read it before asking questions. Use that context and only ask for what's missing.
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
 
-Then:
-1. **Clarify the job.** What outcome should this loop protect or grow? (rankings, ad efficiency, activation, retention, revenue, referrals)
-2. **Pick a loop** from the catalog in `references/loop-catalog.md` — or adapt the closest one.
-3. **Tune the cadence** to how fast the underlying signal actually changes (see the cadence rule below).
-4. **Confirm the human checkpoint.** Decide what the loop does autonomously vs. what it stages for human approval before publishing or spending — see `references/loop-guardrails.md`.
-5. **Schedule it** (see "Scheduling a loop" below).
+1. **Context.** `get_context`, then read only the fields in `artemis-reads`: `positioningStatement`, `productCategory`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `keyDifferentiators`, `competitiveLandscape`, `brandVoice`, `wordsToUse`, `wordsToAvoid`, `proofPoints`, `activeHypotheses`, and `learnings` when present. A loop that drafts anything uses `brandVoice` and `wordsToAvoid`; a loop that states a claim uses only `proofPoints`.
+2. **Lists.** `list_campaigns`, `list_content`, `get_content_calendar`, `get_performance_log` (what the loop would protect or grow, and whether the signal is large enough to loop on), and `list_artifacts` for loop specs already saved, so a second loop does not duplicate the first.
+3. **Memory.** `recall(query: "loops", scope: "me")` and `recall(query: "loops", scope: "workspace")` when the memory tools exist.
+4. **Rubric.** Look up the workspace rubric for `loop-spec` (conventions, section 5). When there is none, offer the shipped one in `references/loop-spec-rubric.md`.
+5. **Adapters.** The loop chosen decides which categories it reads, and the spec lists them. Each is optional for the skill and required for that loop: `analytics`, `search-console`, `ai-visibility`, `crm`, `email`, `social`, `listening`, `treg`. When the loop's required category is missing, stop at the step that needs it and name what unlocks it ("This loop reads Search Console positions. Connect `search-console` and run again."); the spec is still saved with that step marked blocked. Treg (optional) adds keyword volume, SERPs and backlinks to the SEO loops.
+6. **State.** Where a reference says to keep loop state in `.agents/loops/` or `.agents/seo/` files, the spec keeps it in Quiver run state instead: `last_seen(source)` for the cursor and `mark_seen(source, keys[])` for dedupe keys, written only after the step that uses them succeeds. Never write a local file.
+7. **Questions.** Ask only what Quiver did not answer, and confirm what context and the performance log already say in one line. Items to settle: the outcome the loop should protect or grow (rankings, ad efficiency, activation, retention, revenue, referrals); the loop from the catalog, or the closest one to adapt; the cadence; and the human checkpoint (what the loop does on its own and what it stages for approval).
 
-Building more than one loop, or a whole marketing operating system? See `references/loop-orchestration.md` for how loops compose and the order to adopt them (start with tracking + a weekly review; don't build 43 at once).
+Then, as the method says: pick the loop from `references/loop-catalog.md`, tune the cadence to how fast the signal changes, confirm the human checkpoint against `references/loop-guardrails.md`, and schedule it. For more than one loop, or a whole marketing operating system, see `references/loop-orchestration.md`.
 
 ## Anatomy of a Marketing Loop
 
@@ -73,7 +88,7 @@ For any loop that sends, spends, publishes, or touches personal data, apply `ref
 
 These loops are agent-agnostic — the *body* works in any agent. The *scheduling* depends on your environment:
 
-- **Claude Code** — native options: `/loop` (self-paced, until a condition), `ScheduleWakeup` (dynamic pacing that reacts to state), and `CronCreate` (fixed cron schedule). If you have a loop-mechanics skill such as `loopify` installed, use it to choose between them and tune delays; otherwise the guidance below is enough.
+- **Claude Code** — native options: `/loop` (self-paced, until a condition), `ScheduleWakeup` (dynamic pacing that reacts to state), and `CronCreate` (fixed cron schedule). For an Artemis skill, use its `schedule.md` recipe (a Claude scheduled task); otherwise the guidance below is enough.
 - **Any agent + cron** — wrap the loop body as a scheduled prompt/script (`0 9 * * 1` for Mondays 9am, etc.).
 - **Manual cadence** — for high-judgment loops, "run this skill every Monday" is a perfectly good loop. The value is the repeatable *body*, not the automation.
 
@@ -81,7 +96,15 @@ Default to time-of-day cron for review-style loops (weekly review, ranking watch
 
 ## The Catalog
 
-`references/loop-catalog.md` holds the full library — 43 marketing loops with thorough funnel coverage: SEO & Content, Paid, Earned/Social/Partnerships, Activation, Retention, Revenue, Referral & Advocacy, and Ongoing Ops. Each is a complete, adaptable spec. Start there, pick the closest match, and tune it to the user's product, stage, and tooling.
+`references/loop-catalog.md` holds the full library — 61 marketing loops with thorough funnel coverage: SEO & Content, Paid, Earned/Social/Partnerships, Outbound, Activation, Retention, Revenue, Referral & Advocacy, and Ongoing Ops. Each is a complete, adaptable spec. Start there, pick the closest match, and tune it to the user's product, stage, and tooling.
+
+## Running a whole channel: the SEO operator
+
+When the user wants an agent to own SEO for a site rather than run one loop, use `references/seo-operator.md`. It bundles the SEO loops (site health, claim drift, striking-distance push, AI-answer check, keyword gap, content decay, competitor watch, and more) into one schedule with shared memory in `.agents/seo/`, a first-run checklist, operating rules, a writing gate, and a one-screen weekly report.
+
+## Running outbound: the outbound operator
+
+For an agent running day-to-day outbound (signal sweeps, staged outreach, reply triage, sending-domain health, weekly sequence retros), use `references/outbound-operator.md`. It sets the brief, approved claims, approval rules by tier, shared memory in `.agents/outbound/`, and a weekly report.
 
 ## Authoring a new loop
 
@@ -99,9 +122,18 @@ When nothing in the catalog fits, author a new loop from `references/loop-templa
 
 Avoid: "set it and forget it," "fully autonomous marketing," "AI does everything," "10x on autopilot," "growth hacking machine." Loops are disciplined systems with checkpoints, not magic. Describe them honestly.
 
+## Output
+
+- **Deliverable.** Follows `references/loop-spec-template.md`: the nine parts of the anatomy filled for one loop (or one per loop in an operator bundle), the guardrail classification of each action, and the scheduling choice. It builds on `references/loop-template.md`. Match the specificity of `references/example-granite-db.md`, not its loop, lengths or numbers.
+- **Becomes.** One artifact per loop: `save_artifact(type: "other", title: "Loop spec: <loop name> <YYYY-MM-DD>", skill_used: "artemis:marketing-loops", tags: ["artemis", "marketing-loops", "<audience slug>"])`. A same-day rerun for the same loop is `update_artifact`. The spec's first run and each setup step the person owns become `create_task` (dated, imperative, one owner).
+- **Score.** Against the `loop-spec` rubric, routed by conventions section 6. A spec missing its self-check, its state handling or its stop condition, or one that sends, spends or publishes without a gate, is an automatic low.
+- **Running the loop.** A loop run follows conventions section 7: when nothing crossed the "Acts when" threshold, the whole output is one line, `<loop>: nothing new (threshold <n>).`, with no artifact and no decision. A run that stages work raises a decision for each staged send, spend or publish, and acts only on a yes.
+- **Ends with.** One `yes_no` decision: "Run <loop name> every <cadence> with the guardrails in <artifact title>?", with the score, the biggest reason and the evidence link (the performance log entry or metric that shows the signal is large enough). A yes approves the spec; this skill schedules nothing. The person sets the schedule in the host's scheduler or the agent's job config.
+
 ## Related Skills
 
 - **marketing-ideas** — one-off tactics and inspiration (what to try). Loops operationalize the ones worth repeating.
 - **ab-testing** — the experimentation loop specifically (hypothesis → test → promote winner → repeat).
 - **analytics** — most loops read from analytics to decide whether to act.
+- **reverse-engineer-marketing** — the growth-move watch loop keeps a competitor teardown current, and teardown plays name the loop that sustains each one.
 - Individual channel skills (`ads`, `seo-audit`, `emails`, `social`, `churn-prevention`, `pricing`, `referrals`) — the loop bodies orchestrate these.

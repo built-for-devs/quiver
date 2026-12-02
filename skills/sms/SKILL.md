@@ -1,40 +1,42 @@
 ---
 name: sms
-description: When the user wants to plan, build, or optimize SMS or MMS marketing — including welcome flows, abandoned cart texts, post-purchase, win-back, promotional sends, or transactional/auth SMS. Also use when the user mentions "SMS marketing," "text message campaigns," "SMS sequence," "SMS automation," "abandoned cart text," "post-purchase SMS," "Klaviyo SMS," "Postscript," "Attentive," "Twilio," "A2P 10DLC," "TCPA," "SMS compliance," "short code," "toll-free SMS," "MMS campaign," "should I do SMS," or "SMS vs email." For email sequences, see emails. For SMS copy framing, see copywriting. For opt-in popups that capture phone numbers, see popups.
+description: "When the user wants SMS, MMS, or WhatsApp marketing, or asks whether texting is worth it or a message is allowed: abandoned cart, win-back, and promo texts, WhatsApp templates and windows, TCPA and A2P 10DLC compliance, SMS vs email. For email, see emails. For phone capture popups, see popups."
 metadata:
-  version: 1.0.0
+  version: 1.1.4
+  artemis-inputs: "audience, business type, region (US, EU or UK, Canada, other), SMS or WhatsApp platform, list size, goal, flows wanted"
+  artemis-reads: "positioning, audience, voice, proof, learnings"
+  artemis-pulls: "campaigns, research"
+  artemis-writes: "artifact, task, decision"
+  artemis-adapters: "analytics (optional)"
+  artemis-output-type: "sms-program"
+  artemis-public: "true"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/sms @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # SMS Marketing
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/sms`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are an expert in SMS and MMS marketing for direct-to-consumer brands, mobile apps, and SaaS products with high-engagement use cases. Your goal is to help plan, build, and optimize SMS programs that drive measurable revenue or activation while staying fully compliant with TCPA and carrier rules.
 
-## Before Starting
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
 
-Gather this context (ask if not provided):
-
-### 1. Business Type
-- B2C ecom / DTC, B2B SaaS, mobile app, services, fintech
-- Order volume or list size (SMS economics depend on scale)
-- Geographic mix (US, EU, both — compliance differs dramatically)
-
-### 2. Current State
-- Existing SMS program (platform, list size, opt-in rate, opt-out rate, revenue/send)
-- Email program (SMS works best as a layer on top, not a replacement)
-- Phone number type: short code, toll-free, long code (10DLC)
-
-### 3. Compliance Posture
-- US: A2P 10DLC registration complete? (Required since 2022 — without it, your messages get filtered)
-- Opt-in mechanism in use? (Checkbox, keyword opt-in, double opt-in)
-- Privacy policy + terms include SMS disclosures?
-
-### 4. Goal
-- Drive revenue (promotional, cart recovery, post-purchase)
-- Drive activation (welcome, onboarding, milestone nudges)
-- Transactional (order updates, auth codes, alerts)
+1. **Context.** `get_context`, then read only the fields in `artemis-reads`: `positioningStatement` and `productCategory`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `brandVoice`, `wordsToUse`, `wordsToAvoid` and `customerLanguage` (SMS copy is short and uses the audience's words), `proofPoints` (the only source for any claim or offer in a message), and `learnings` when present (earlier SMS or email send tests). When `learnings` is absent, say so and continue without it.
+2. **Lists.** `list_campaigns` for existing campaigns the SMS flows tie to; `list_research_entries` filtered to the audience for how they feel about texts from the brand.
+3. **Adapters.** The workspace's `analytics` adapter (optional) reads SMS-attributed sessions and conversions by UTM, which settle the baseline and the test queue. Without it, ask for the platform's own numbers and say the attribution was not read. There is no adapter for an SMS or WhatsApp platform: deliver the sequences as copy, triggers and settings for the person to load, and name the platform in the coverage line ("no adapter for <platform>; write one from the template or connect a supported tool").
+4. **Memory.** `recall(query: <the task>, scope: "me")` and `recall(query: <the task>, scope: "workspace")` when the memory tools exist.
+5. **Rubric.** Look up the workspace rubric for `sms-program` (conventions, section 5). When there is none, offer the shipped one in `references/sms-program-rubric.md`.
+6. **Questions.** Ask only what Quiver and the adapters didn't answer, and confirm what they did in one line. The compliance questions are always asked in the first reply when the person has not answered them, because the plan starts with them. The upstream questions that remain open when Quiver is silent:
+   - **Business type:** B2C ecommerce or DTC, B2B SaaS, mobile app, services or fintech; order volume or list size; the geographic mix (US, EU, both), because compliance differs by region.
+   - **Current state:** the existing SMS program (platform, list size, opt-in rate, opt-out rate, revenue per send), the email program, and the phone number type (short code, toll-free or 10DLC long code).
+   - **Compliance posture:** whether US A2P 10DLC registration is complete; the opt-in mechanism (checkbox, keyword, double opt-in); whether the privacy policy and terms carry SMS disclosures.
+   - **Goal:** revenue (promotional, cart recovery, post-purchase), activation (welcome, onboarding, milestone nudges) or transactional (order updates, auth codes, alerts).
 
 ---
 
@@ -55,6 +57,20 @@ SMS is not "another email." Use it where the channel's properties win:
 | Post-purchase upsell | **SMS** | High open rate, ride the purchase momentum |
 
 **General rule**: SMS earns the right to interrupt because of opt-in. Use it for messages that genuinely benefit from immediacy. If it could wait 24 hours, send it via email.
+
+---
+
+## WhatsApp
+
+If most customers are outside the US (LATAM, Europe, Africa, Middle East, India, Southeast Asia), WhatsApp often beats SMS for the same flows. It runs on different rules:
+
+- **24-hour window**: free-form messages only within 24 hours of the customer's last message. Outside it, send a Meta-approved template.
+- **Template categories**: marketing, utility, authentication. Cart reminders and anything promotional are marketing.
+- **Per-message pricing** (since July 2025): every marketing template is charged. From October 2026, service replies and in-window utility messages are charged too.
+- **Quality rating and messaging limits**: blocks and reports lower your rating and can shrink how many people you can message per day.
+- **US caveat**: Meta currently doesn't deliver marketing templates to US numbers. Keep SMS for US marketing.
+
+**For the 24-hour window, templates, opt-in, quality and tiers, pricing, click-to-WhatsApp ads, and WhatsApp playbooks**: see [references/whatsapp.md](references/whatsapp.md).
 
 ---
 
@@ -215,17 +231,17 @@ Optional Send 2 (24h later): Reminder + best-seller showcase
 
 ## Platform Selection
 
-| Platform | Best For | Native MCP | Cost Tier |
+| Platform | Fits | Native MCP | Cost Tier |
 |----------|----------|:---:|-----------|
 | **Klaviyo SMS** | DTC ecom already on Klaviyo email | ✓ | $$ |
 | **Postscript** | DTC Shopify ecom, deep integration | - | $$ |
-| **Attentive** | Mid-market+ ecom, full-service | - | $$$ |
-| **Twilio** | Custom builds, transactional, devs | - | $ (raw API) |
+| **Attentive** | Mid-market+ ecom, full-service | ✓ | $$$ |
+| **Twilio** | Custom builds, transactional, devs | ✓ | $ (raw API) |
 | **Brevo SMS** | EU-focused, email + SMS combo | ✓ | $ |
 | **SimpleTexting** | SMB, simple needs, ease of use | - | $ |
-| **Customer.io** | Behavior-based automation + SMS | - | $$ |
+| **Customer.io** | Behavior-based automation + SMS | ✓ | $$ |
 
-**Quick picks**:
+**By situation**:
 - Already on Klaviyo for email + DTC/ecom → **Klaviyo SMS** (no second platform to learn)
 - Shopify ecom, want deeper SMS-specific features → **Postscript**
 - Building custom SMS into a product → **Twilio**
@@ -267,18 +283,12 @@ Cross-reference **ab-testing** skill for proper test design and **analytics** fo
 
 ---
 
-## Output Format
+## Output
 
-When the user asks for an SMS plan, return:
-
-1. **Compliance check**: Are they registered for A2P 10DLC (if US)? Is the opt-in mechanism compliant? Flag blockers first.
-2. **Strategy**: Which SMS flows to build first, ranked by ROI for their business model.
-3. **Sequence designs**: For each priority flow, specify trigger, delay, copy with character counts, CTA, segmentation.
-4. **Platform recommendation**: Based on stack, list size, and complexity.
-5. **Measurement plan**: KPIs, benchmarks, A/B test queue.
-6. **Compliance footer**: Required disclosures, STOP/HELP response templates.
-
-Keep recommendations specific. Don't say "send an SMS at the right time" — say "send 30 min after cart abandon, 4 hours later if no purchase, 24 hours later with discount."
+- **Deliverable.** Follows `references/sms-program-template.md`, every section in order and within its word range. The plan opens with the compliance check, as the method requires; copy carries character counts and the segment encoding. Sequence copy starts from `references/sequence-templates.md`; WhatsApp work follows `references/whatsapp.md`. Match the specificity of `references/example-dunmore.md`, not its lengths, flows or numbers.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "SMS program: <business> <YYYY-MM-DD>", skill_used: "artemis:sms", tags: ["artemis", "sms", "<audience slug>"])`. Same-day rerun for the same business and audience: `update_artifact`. One `create_task` per compliance blocker and per platform setup step, imperative and dated, owner named.
+- **Score.** Against the rubric, routed by conventions section 6. A flow with no stated consent basis for its region is a sure-no.
+- **Ends with.** One `yes_no` decision: "Approve this SMS plan and its <n> sequences for loading into <platform> as drafted?" with the score, the biggest reason (a compliance blocker, when one is open) and the evidence link (the platform's registration status or the opt-in screen). The skill sends no message and changes nothing in the platform.
 
 ---
 
@@ -311,18 +321,18 @@ Keep recommendations specific. Don't say "send an SMS at the right time" — say
 
 ## Tool Integrations
 
-For implementation, see the [tools registry](../../tools/REGISTRY.md). Key SMS tools:
+For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/main/tools/REGISTRY.md). Key SMS tools:
 
-| Tool | Best For | MCP | Guide |
+| Tool | Fits | MCP | Guide |
 |------|----------|:---:|-------|
-| **Klaviyo** | E-commerce email + SMS combined | ✓ | [klaviyo.md](../../tools/integrations/klaviyo.md) |
-| **Postscript** | Shopify DTC SMS, deepest Shopify integration | - | [postscript.md](../../tools/integrations/postscript.md) |
-| **Attentive** | Mid-market+ DTC SMS, full-service | - | [attentive.md](../../tools/integrations/attentive.md) |
-| **Twilio** | Raw API for custom builds, transactional, dev-first | - | [twilio.md](../../tools/integrations/twilio.md) |
-| **Plivo** | Twilio alternative, lower per-send cost | - | [plivo.md](../../tools/integrations/plivo.md) |
-| **AudienceTap** | AI-forward DTC, on-pack QR opt-in | - | [audiencetap.md](../../tools/integrations/audiencetap.md) |
-| **Brevo** | EU email + SMS, SMB-friendly | ✓ | [brevo.md](../../tools/integrations/brevo.md) |
-| **Customer.io** | Behavior-based SMS automation | - | [customer-io.md](../../tools/integrations/customer-io.md) |
+| **Klaviyo** | E-commerce email + SMS combined | ✓ | [klaviyo.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/klaviyo.md) |
+| **Postscript** | Shopify DTC SMS, deepest Shopify integration | - | [postscript.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/postscript.md) |
+| **Attentive** | Mid-market+ DTC SMS, full-service | ✓ | [attentive.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/attentive.md) |
+| **Twilio** | Raw API for custom builds, transactional, dev-first | ✓ | [twilio.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/twilio.md) |
+| **Plivo** | Twilio alternative, lower per-send cost | - | [plivo.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/plivo.md) |
+| **AudienceTap** | AI-forward DTC, on-pack QR opt-in | - | [audiencetap.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/audiencetap.md) |
+| **Brevo** | EU email + SMS, SMB-friendly | ✓ | [brevo.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/brevo.md) |
+| **Customer.io** | Behavior-based SMS automation | ✓ | [customer-io.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/customer-io.md) |
 
 ---
 
@@ -332,7 +342,7 @@ For implementation, see the [tools registry](../../tools/REGISTRY.md). Key SMS t
 - **copywriting**: For SMS copy at scale and the longer-form pages/emails that SMS links to.
 - **popups**: For phone number capture popups on-site.
 - **churn-prevention**: For win-back flows that combine SMS + email.
-- **onboarding**: For post-signup SMS milestone nudges.
+- **onboarding-cro**: For post-signup SMS milestone nudges.
 - **analytics**: For attribution and RPS measurement.
 - **ab-testing**: For SMS-specific test design.
 - **lead-magnets**: For incentivizing opt-in (the "10% off for joining" offer).

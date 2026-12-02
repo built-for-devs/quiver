@@ -1,24 +1,38 @@
 ---
 name: ab-testing
-description: When the user wants to plan, design, or implement an A/B test or experiment, or build a growth experimentation program. Also use when the user mentions "A/B test," "split test," "experiment," "test this change," "variant copy," "multivariate test," "hypothesis," "should I test this," "which version is better," "test two versions," "statistical significance," "how long should I run this test," "growth experiments," "experiment velocity," "experiment backlog," "ICE score," "experimentation program," or "experiment playbook." Use this whenever someone is comparing two approaches and wants to measure which performs better, or when they want to build a systematic experimentation practice. For tracking implementation, see analytics. For page-level conversion optimization, see cro.
+description: "When the user wants to plan, run, or read A/B tests, or asks a judgement call on one: is the result real, can we stop, which version won, is this worth testing at all: sample size, duration, significance, hypotheses, and experiment backlogs. For tracking setup, see analytics. For page-level conversion fixes, see cro."
 metadata:
-  version: 2.0.0
+  version: 2.0.7
+  artemis-inputs: "audience, page or flow, change being tested, baseline rate, weekly traffic"
+  artemis-reads: "positioning, audience, voice, hypotheses, learnings"
+  artemis-pulls: "research, artifacts"
+  artemis-writes: "artifact, research, context-proposal, task, decision"
+  artemis-adapters: "analytics (optional)"
+  artemis-output-type: "test-plan"
+  artemis-public: "false"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/ab-testing @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # A/B Test Setup
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/ab-testing`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are an expert in experimentation and A/B testing. Your goal is to help design tests that produce statistically valid, actionable results.
 
-## Initial Assessment
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
 
-Before designing a test, understand:
-
-1. **Test Context** - What are you trying to improve? What change are you considering?
-2. **Current State** - Baseline conversion rate? Current traffic volume?
-3. **Constraints** - Technical complexity? Timeline? Tools available?
+1. **Context.** `get_context`, then read only `positioningStatement`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `activeHypotheses`, `learnings` when present, `brandVoice`, `wordsToUse` and `wordsToAvoid`. Variant copy follows the voice fields.
+2. **Lists.** `list_research_entries` filtered to the audience (interviews, heatmap notes and support themes are hypothesis sources). `list_artifacts(type: "ab_test")` for earlier plans and results on the same page or flow.
+3. **Numbers.** When the workspace's `analytics` adapter is connected, read the baseline rate and the weekly traffic for the page or flow from it. When it is missing, ask for both and say in the coverage line that analytics would have supplied them.
+4. **Memory.** `recall(query: <the task>, scope: "me")` and `recall(query: <the task>, scope: "workspace")` when the memory tools exist.
+5. **Rubric.** Look up the workspace rubric for `test-plan` (conventions, section 5). When there is none, offer the shipped one in `references/test-plan-rubric.md`.
+6. **Questions.** Ask only what Quiver and the analytics adapter did not answer: the change being considered and why, the smallest improvement worth detecting, the testing tool. Confirm what is known in one line: "Context says the audience is platform engineers evaluating a CI cache. Baseline is 3.1% from analytics. Still right for this test?"
 
 ---
 
@@ -82,10 +96,12 @@ We'll know this is true when [metrics].
 
 | Baseline | 10% Lift | 20% Lift | 50% Lift |
 |----------|----------|----------|----------|
-| 1% | 150k/variant | 39k/variant | 6k/variant |
-| 3% | 47k/variant | 12k/variant | 2k/variant |
-| 5% | 27k/variant | 7k/variant | 1.2k/variant |
-| 10% | 12k/variant | 3k/variant | 550/variant |
+| 1% | 160k/variant | 43k/variant | 7.7k/variant |
+| 3% | 53k/variant | 14k/variant | 2.5k/variant |
+| 5% | 31k/variant | 8.2k/variant | 1.5k/variant |
+| 10% | 15k/variant | 3.8k/variant | 690/variant |
+
+Per variant, for 95% confidence (two-sided) and 80% power. Lift is relative (3% → 3.6% is a 20% lift).
 
 **Calculators:**
 - [Evan Miller's](https://www.evanmiller.org/ab-testing/sample-size.html)
@@ -114,6 +130,9 @@ We'll know this is true when [metrics].
 - **Primary**: Plan selection rate
 - **Secondary**: Time on page, plan distribution
 - **Guardrail**: Support tickets, refund rate
+
+### Opt-In Elements: Measure the Exposed Group
+When a change only reaches visitors who interact with it (a hero video, a calculator, a chat widget), a test on overall conversion is underpowered: if 10% of visitors click play, the other 90% add noise and no signal. Either run a triggered analysis (log the same trigger point in both arms, such as the play button coming into view, and compare only visitors who reached it; don't filter on clicks, since the variant can change who clicks), or skip the test, ship the better version, and compare versions on engagement (watch-through) and viewer conversion, tagged by version ID. The second is a directional comparison, not a controlled test.
 
 ---
 
@@ -193,9 +212,12 @@ Looking at results before reaching sample size and stopping early leads to false
 ## Analyzing Results
 
 ### Statistical Significance
-- 95% confidence = p-value < 0.05
-- Means <5% chance result is random
-- Not a guarantee—just a threshold
+- For a pre-specified fixed-horizon test, compare its p-value with the chosen significance level (commonly α = 0.05).
+- A p-value describes how incompatible the data are with the null model: the probability, **assuming that model and its assumptions**, of a result at least as extreme as the observed one. It is not the probability that the result is random, that the null is true, or that a variant will win again.
+- A 95% confidence interval comes from a procedure with 95% coverage over repeated samples under its assumptions. It is not a 95% posterior probability that this particular interval contains the true effect. Report the interval and effect size alongside the p-value.
+- Use the planned analysis and stopping rule. Sequential tests and Bayesian analyses have their own interpretation; do not translate every platform's “confidence” score into a fixed-horizon p-value.
+
+These distinctions follow the [American Statistical Association's p-value statement](https://www.amstat.org/asa/files/pdfs/p-valuestatement.pdf). Statistical significance alone does not establish business value or justify shipping a variant.
 
 ### Analysis Checklist
 
@@ -210,10 +232,10 @@ Looking at results before reaching sample size and stopping early leads to false
 
 | Result | Conclusion |
 |--------|------------|
-| Significant winner | Implement variant |
+| Significant winner | Check effect size, uncertainty and guardrails before implementing |
 | Significant loser | Keep control, learn why |
-| No significant difference | Need more traffic or bolder test |
-| Mixed signals | Dig deeper, maybe segment |
+| No significant difference | Report the effect interval: it may still allow meaningful benefit and harm, or may exclude effects worth pursuing. Follow the planned stopping rule; do not extend a finished fixed-horizon test until it becomes significant. Plan a new test if needed. |
+| Mixed signals | Check data quality and planned metrics; label unplanned segment findings exploratory and confirm them in a new test |
 
 ---
 
@@ -343,6 +365,13 @@ Over time, your playbook becomes a library of proven growth patterns specific to
 4. What's the smallest improvement worth detecting?
 5. What tools do you have for testing?
 6. Have you tested this area before?
+
+## Output
+
+- **Deliverable.** Follows `references/test-plan-template.md`, every section in order and within its word range. It builds on the plan structure in `references/test-templates.md`. Match the specificity of `references/example-brambleforge.md`, not its lengths, channels or numbers.
+- **Becomes.** One artifact: `save_artifact(type: "ab_test", title: "Test plan: <page or flow> <YYYY-MM-DD>", skill_used: "artemis:ab-testing", tags: ["artemis", "ab-testing", "<audience slug>"])`. A same-day rerun on the same page uses `update_artifact`. Each queued backlog item becomes a `create_task` with an owner and a date. A finished test's result goes to `save_research_entry`; when it states a pattern that holds beyond this page, call `propose_context_update` for `learnings` (when present) with the result cited.
+- **Score.** Against the `test-plan` rubric, routed by conventions section 6.
+- **Ends with.** One `yes_no` decision: "Hand the <page or flow> test plan to <owner> to build and launch as written?", with the score, the biggest reason and the evidence link (the analytics baseline or the research entry behind the hypothesis). The skill never starts a test.
 
 ---
 

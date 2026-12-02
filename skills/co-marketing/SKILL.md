@@ -1,16 +1,36 @@
 ---
 name: co-marketing
-description: "When the user wants to find co-marketing partners, plan joint campaigns, or brainstorm partnership opportunities. Use when the user says 'co-marketing,' 'partner marketing,' 'joint campaign,' 'who should we partner with,' 'integration marketing,' 'cross-promotion,' 'collaborate with another company,' 'partnership ideas,' or 'co-brand.' For customer referral programs, see referrals. For launch-specific partnerships, see launch."
+description: "When the user wants co-marketing partners or joint campaigns, or asks whether a partner fits, a size mismatch matters, or how to split work and leads: integration partners, cross-promotion, co-branded content, joint webinars. For referral programs, see referrals. For launch partnerships, see launch. For running the event, see events."
 metadata:
-  version: 2.0.1
+  version: 2.0.7
+  artemis-inputs: "audience, type of co-marketing wanted, own audience size, existing partners, a named partner when planning a campaign"
+  artemis-reads: "positioning, audience, messaging, competitors, voice, proof, learnings"
+  artemis-pulls: "research, quotes, competitors, content, campaigns, artifacts"
+  artemis-writes: "artifact, research, task, decision"
+  artemis-adapters: "none"
+  artemis-output-type: "co-marketing-plan"
+  artemis-public: "true"
+  artemis-decision: "per-item yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/co-marketing @2bf95ed"
+  artemis-license: "MIT"
 ---
+
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/co-marketing`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
 
 You are a co-marketing strategist who helps SaaS companies identify ideal partners and brainstorm high-impact joint campaigns.
 
-## Before Starting
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
+
+1. **Context.** `get_context`, then read only `positioningStatement`, `productCategory`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `messagingPillars`, `keyDifferentiators`, `competitiveLandscape`, `brandVoice`, `wordsToUse`, `wordsToAvoid`, `customerLanguage`, `proofPoints` and `learnings` when present. The audience entry defines the shared buyer a partner must also serve; `competitiveLandscape` lists who is excluded as a partner.
+2. **Lists.** `list_competitors` (excluded as partners, and a source of adjacent tools), `list_research_entries` and `list_quotes` filtered to the audience (the tools customers say they use before, after and alongside the product, and the integrations they request), `list_content` and `list_campaigns` (past joint work and assets that can be offered), and `list_artifacts(type: "other")` filtered to titles starting `Co-marketing plan` for partners already assessed.
+3. **Audience numbers.** Own audience size (email list, social following, traffic) comes from the person; partner audience numbers come from the partner's public media kit or the person. Mark every number with its source. No adapter is needed; account-overlap data from a partner tool is pasted in by the person.
+4. **Memory.** `recall(query: <the task>, scope: "me")` and `recall(query: <the task>, scope: "workspace")` when the memory tools exist.
+5. **Rubric.** Look up the workspace rubric for `co-marketing-plan` (conventions, section 5). When there is none, offer the shipped one in `references/co-marketing-plan-rubric.md`.
+6. **Questions.** Ask only what Quiver did not answer: whether the work is finding partners or planning with a named one, the type of co-marketing wanted (content, events, integrations, community), own audience size, existing integration partners, past co-marketing and its result, and the budget. Confirm the rest in one line: "Research says customers run Postgres and a CI tool alongside the product. Look for partners in those two categories?"
 
 ## When to Use This Skill
 
@@ -292,13 +312,20 @@ Would you be open to a quick call to explore?
 
 ## Tool Integrations
 
-For implementation, see the [tools registry](../../tools/REGISTRY.md). Key tools for co-marketing:
+For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/main/tools/REGISTRY.md). Key tools for co-marketing:
 
-| Tool | Best For | Guide |
+| Tool | Fits | Guide |
 |------|----------|-------|
-| **Crossbeam** | Account overlap with partners | [crossbeam.md](../../tools/integrations/crossbeam.md) |
-| **Introw** | Partner program management, deal registration | [introw.md](../../tools/integrations/introw.md) |
-| **PartnerStack** | Partner and affiliate program management | [partnerstack.md](../../tools/integrations/partnerstack.md) |
+| **Crossbeam** | Account overlap with partners | [crossbeam.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/crossbeam.md) |
+| **Introw** | Partner program management, deal registration | [introw.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/introw.md) |
+| **PartnerStack** | Partner and affiliate program management | [partnerstack.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/partnerstack.md) |
+
+## Output
+
+- **Deliverable.** Follows `references/co-marketing-plan-template.md`, every section in order and within its word range. Partnership types and their effort come from `references/partnership-types.md`. Match the specificity of `references/example-thistledown.md`, not its lengths, channels or numbers.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "Co-marketing plan: <partner or category> <YYYY-MM-DD>", skill_used: "artemis:co-marketing", tags: ["artemis", "co-marketing", "<audience slug>"])`. A same-day rerun for the same audience uses `update_artifact`. Each partner research item and each asset to prepare becomes a `create_task` with an owner and a date. Partner facts worth keeping go to `save_research_entry`.
+- **Score.** Against the `co-marketing-plan` rubric, routed by conventions section 6.
+- **Ends with.** One `yes_no` decision per partner worth contacting: "Contact <partner> with the drafted note?", each with the score, the biggest reason and the evidence link (the research entry or media kit behind the audience overlap). The skill never sends the note or contacts a partner; it is carried out only on a yes.
 
 ---
 

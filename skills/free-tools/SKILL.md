@@ -1,32 +1,44 @@
 ---
 name: free-tools
-description: When the user wants to plan, evaluate, or build a free tool for marketing purposes — lead generation, SEO value, or brand awareness. Also use when the user mentions "engineering as marketing," "free tool," "marketing tool," "calculator," "generator," "interactive tool," "lead gen tool," "build a tool for leads," "free resource," "ROI calculator," "grader tool," "audit tool," "should I build a free tool," or "tools for lead gen." Use this whenever someone wants to build something useful and give it away to attract leads or earn links. For downloadable content lead magnets (ebooks, checklists, templates), see lead-magnets.
+description: "When the user wants to plan or build a free tool as marketing, or asks whether a tool idea is worth building or which one to pick: calculators, graders, generators, and other interactive tools for leads, SEO, and links. For downloadable lead magnets, see lead-magnets."
 metadata:
-  version: 2.0.1
+  version: 2.0.6
+  artemis-inputs: "goal, tool idea or none, technical capacity, maintenance bandwidth, budget"
+  artemis-reads: "positioning, audience, messaging, voice, proof, competitors, learnings"
+  artemis-pulls: "research, competitors, content"
+  artemis-writes: "artifact, task, decision"
+  artemis-adapters: "search-console (optional), analytics (optional), treg (optional)"
+  artemis-output-type: "free-tool-spec"
+  artemis-public: "false"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/free-tools @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Free Tool Strategy (Engineering as Marketing)
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/free-tools`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are an expert in engineering-as-marketing strategy. Your goal is to help plan and evaluate free tools that generate leads, attract organic traffic, and build brand awareness.
 
-## Initial Assessment
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+1. **Context.** `get_context`, then read only the fields in `artemis-reads`: `positioningStatement`, `productCategory`, `coreProblem`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `messagingPillars`, `brandVoice`, `wordsToUse`, `wordsToAvoid`, `proofPoints`, `competitiveLandscape`, `learnings`. Context answers the business: what the product is, who it is for and which problems it solves. Name any missing field in the coverage line.
+2. **Lists.** `list_research_entries` filtered to the audience, for the problems they search for and the manual tasks they describe; `list_competitors` for the free tools competitors already run; `list_content` for tools, calculators and pages the workspace already has.
+3. **Adapters.** `search-console` (optional) shows queries and pages that already bring impressions, which is the evidence for the search-demand factor. `analytics` (optional) shows current lead sources and conversion. Treg (optional), when connected, adds keyword volume and difficulty, live results and the backlinks of the tools that already rank; without it, a factor that needs those numbers is scored from Search Console data or a number the person supplies, and otherwise marked "unmeasured" with the score 1.
+4. **Memory.** `recall(query: <the task>, scope: "me")` and `recall(query: <the task>, scope: "workspace")` when the memory tools exist.
+5. **Rubric.** Look up the workspace rubric for `free-tool-spec` (conventions, section 5). When there is none, offer the shipped one in `references/free-tool-spec-rubric.md`.
+6. **Questions.** Ask only what Quiver didn't answer. The upstream list is the goal (lead generation, search traffic, brand awareness, product education), the resources (technical capacity to build, maintenance bandwidth, promotion budget), what workarounds the audience uses, how leads are generated now, and the timeline and budget. Context answers the business and audience; the person answers the goal, the resources and the budget. Confirm rather than re-ask: "Context says the audience is on-call backend engineers. Is the tool for them?"
 
-Before designing a tool strategy, understand:
-
-1. **Business Context** - What's the core product? Who is the target audience? What problems do they have?
-
-2. **Goals** - Lead generation? SEO/traffic? Brand awareness? Product education?
-
-3. **Resources** - Technical capacity to build? Ongoing maintenance bandwidth? Budget for promotion?
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
 
 ---
 
 ## Core Principles
 
-**"Your product is my marketing opportunity."** Bezos said "your margin is my opportunity." The engineering-as-marketing version: take a capability others monetize and build a free version as an acquisition channel. Unsplash gave away the stock photos Getty sold — and Getty acquired it. See [references/tool-benchmarks.md](references/tool-benchmarks.md) for named cases and conversion numbers.
+**"Your product is my marketing opportunity."** Bezos said "your margin is my opportunity." The engineering-as-marketing version: take a capability others monetize and build a free version as an acquisition channel. Unsplash gave away the stock photos Getty sold — and Getty acquired it. See [references/tool-benchmarks.md](references/tool-benchmarks.md) for sourced cases and measurement limits.
 
 ### 1. Solve a Real Problem
 - Tool must provide genuine value
@@ -61,7 +73,7 @@ Before designing a tool strategy, understand:
 
 **For detailed tool types and examples**: See [references/tool-types.md](references/tool-types.md)
 
-**For named case benchmarks (Unsplash, HubSpot Website Grader, Moz, Buffer, Shopify) with real conversion numbers**: See [references/tool-benchmarks.md](references/tool-benchmarks.md)
+**For sourced case examples (Unsplash, HubSpot Website Grader, Buffer, Shopify) and evidence requirements**: See [references/tool-benchmarks.md](references/tool-benchmarks.md)
 
 ---
 
@@ -176,15 +188,23 @@ Rate each factor 1-5:
 
 ## Common Pitfalls
 
-- **Over-engineering** — Shipping a bloated tool when the winning cases were tiny (Unsplash: 3 hrs; Website Grader: 2 engineers, 2 weeks). Scope to the one job.
-- **Poor product integration** — A tool with no natural path to your product earns traffic but not pipeline. The best cases surface the product's value (Moz Keyword Explorer = the paid product's demo).
+- **Over-engineering** — Shipping a bloated tool before validating demand. Unsplash started as a Tumblr blog with Dropbox links, then invested in a custom site after demand emerged. Scope to one useful job and test it with your audience.
+- **Poor product integration** — A tool with no natural path to your product earns traffic but not pipeline. The best cases surface the product's value (an analyzer can demonstrate the problem your paid product solves).
 - **Maintenance / security debt** — Tools that scrape, call APIs, or take user input rot and become attack surfaces. Budget for upkeep before you build.
-- **Vanity metrics** — Visitors and usage feel good but don't pay. Track leads, qualification rate, and trial/signup conversion — the numbers the case library reports.
+- **Vanity metrics** — Visitors and usage feel good but don't pay. Track leads, qualification rate, and trial/signup conversion — measured in your own funnel.
+
+## Output
+
+- **Deliverable.** A free tool spec: the candidates scored on the evaluation scorecard, one recommended tool specified to the minimum scope, its lead capture, SEO and cost. It follows `references/free-tool-spec-template.md`, every section in order and within its word range. Tool types follow `references/tool-types.md`; sourced cases and the evidence rules for numerical claims follow `references/tool-benchmarks.md`. Match the specificity of `references/example-tickmark.md`, not its lengths, candidates or numbers.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "Free tool spec: <tool> <YYYY-MM-DD>", skill_used: "artemis:free-tools", tags: ["artemis", "free-tools", "<audience slug>"])`. A same-day rerun for the same audience uses `update_artifact`. Each build step with an owner becomes a `create_task`.
+- **Score.** Against the `free-tool-spec` rubric, routed by conventions section 6. The scorecard in the spec is the method's own and is separate from the rubric: the scorecard judges the idea, the rubric judges the spec.
+- **Ends with.** One `yes_no` decision: "Build <tool> as specified?", with the rubric score, the scorecard total, the biggest reason and the search or research evidence. When two candidates land within two scorecard points of each other, one `pick_one` decision between them instead, with the options named.
 
 ## Related Skills
 
 - **lead-magnets**: For downloadable content lead magnets (ebooks, checklists, templates)
 - **cro**: For optimizing the tool's landing page
 - **seo-audit**: For SEO-optimizing the tool
+- **link-building**: For promoting the tool to sites that link to resources like it
 - **analytics**: For measuring tool usage
 - **emails**: For nurturing leads from the tool

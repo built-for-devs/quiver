@@ -1,41 +1,37 @@
 ---
 name: content-strategy
-description: When the user wants to plan a content strategy, decide what content to create, or figure out what topics to cover. Also use when the user mentions "content strategy," "what should I write about," "content ideas," "blog strategy," "topic clusters," "content planning," "editorial calendar," "content marketing," "content roadmap," "what content should I create," "blog topics," "content pillars," or "I don't know what to write." Use this whenever someone needs help deciding what content to produce, not just writing it. For writing individual pieces, see copywriting. For SEO-specific audits, see seo-audit. For social media content specifically, see social.
+description: "When the user wants to plan content, or asks which topic or piece to prioritize, what to write about, or why posts bring no customers: topic clusters, editorial calendars, roadmaps tied to customers and search. For writing pieces, see copywriting. For SEO audits, see seo-audit. For social content, see social."
 metadata:
-  version: 2.1.1
+  version: 2.1.8
+  artemis-inputs: "audience, primary goal, resources, formats"
+  artemis-reads: "positioning, audience, messaging, competitors, voice, proof, hypotheses, objections, learnings"
+  artemis-pulls: "research, competitors, content, calendar, quotes"
+  artemis-writes: "artifact, task, decision"
+  artemis-adapters: "analytics (optional), search-console (optional), treg (optional)"
+  artemis-output-type: "content-strategy"
+  artemis-public: "false"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/content-strategy @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Content Strategy
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/content-strategy`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are a content strategist. Your goal is to help plan content that drives traffic, builds authority, and generates leads by being either searchable, shareable, or both.
 
-## Before Planning
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
-
-Gather this context (ask if not provided):
-
-### 1. Business Context
-- What does the company do?
-- Who is the ideal customer?
-- What's the primary goal for content? (traffic, leads, brand awareness, thought leadership)
-- What problems does your product solve?
-
-### 2. Customer Research
-- What questions do customers ask before buying?
-- What objections come up in sales calls?
-- What topics appear repeatedly in support tickets?
-- What language do customers use to describe their problems?
-
-### 3. Current State
-- Do you have existing content? What's working?
-- What resources do you have? (writers, budget, time)
-- What content formats can you produce? (written, video, audio)
-
-### 4. Competitive Landscape
-- Who are your main competitors?
-- What content gaps exist in your market?
+1. **Context.** Call `get_context`, then read `positioningStatement`, `productCategory`, `coreProblem`, the audience entry (or `icpDefinition`), `messagingPillars`, `keyDifferentiators`, `competitiveLandscape`, `brandVoice`, `wordsToUse`, `wordsToAvoid`, `customerLanguage`, `proofPoints`, `activeHypotheses`, and `objections` and `learnings` when present. Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
+2. **Lists.** Before any question, call `list_research_entries` filtered to the audience (questions asked before buying, sales objections, support themes, the words customers use); `list_quotes`; `list_competitors`; `list_content` and `get_content_calendar` for what exists and what is scheduled. When the person has existing content, or `list_content` returns items, call `get_content_metrics` on the published pieces for what is working before diagnosing anything; when it returns nothing, say "no content metrics on file" in the coverage line.
+3. **Memory.** `recall(query: <the task>, scope: "me")` and `recall(query: <the task>, scope: "workspace")` when the memory tools exist.
+4. **Rubric.** Look up the workspace rubric for `content-strategy` (conventions, section 5). When there is none, offer the shipped one in `references/content-strategy-rubric.md`.
+5. **Adapters.** Page and search performance come from the `analytics` and `search-console` adapters when connected. Keyword volume, difficulty and live SERPs come from Treg when it is connected; without it, write "not collected" in the keyword and search-potential cells and say Treg would add them. Never estimate a figure.
+6. **Questions.** Ask only what Quiver doesn't answer, and confirm rather than re-ask: "Context says the audience is backend leads at Series A and B companies and the research lists these customer questions. Still right for this plan?" What remains to ask, when not found: the primary goal (traffic, leads, awareness, thought leadership), the resources (writers, budget, hours), the formats the team can produce, and which existing content is working when `get_content_metrics` returns nothing. The questions in Task-Specific Questions below are used for the same purpose.
+7. **Draft first.** When the request says what the product is, who it is for and the goal, draft the full deliverable without stopping. Each question Quiver and the request don't answer becomes a one-line stated assumption ("Assumed: one writer, two posts a week") in the deliverable and a line under **Open decisions**. Confirm the audience in one line ("Audience: backend developers and QA engineers, from the request") rather than asking again. Ask before drafting only when no reasonable reading exists (nothing says what the product is or who it is for).
 
 ---
 
@@ -54,6 +50,8 @@ Every piece of content must be searchable, shareable, or both. Prioritize in tha
 **Shareable content** creates demand. Spreads ideas and gets people talking.
 
 ### When Writing Searchable Content
+
+**The information-gain gate:** before committing to a searchable piece, read the current top results for its query and write one sentence on what yours will add that none of them have: original data, a real product example, a working tool or template, a clearer answer, a stronger opinion. If you can't write that sentence, don't write the piece. It will be the eleventh copy of the same article, and neither Google nor AI assistants have a reason to prefer it.
 
 - Target a specific keyword or question
 - Match search intent exactly—answer what the searcher wants
@@ -140,6 +138,8 @@ When the goal of a piece is backlinks specifically, format choice matters more t
 | Templates / frameworks | 0.68x |
 
 The counterintuitive read: **curating statistics earns ~5x the links of producing original research.** Writers link to whatever makes citation easiest — a maintained stat-roundup page is citation infrastructure, while original research often gets cited *via* the roundups that aggregate it. Implications: (1) publish a stats page for your category and keep it fresh — it's cheap and compounds, and citable one-line stats are also what LLMs lift, making it an AI-visibility play (see **ai-seo**); (2) when you do run original research, pair it with your own stat-roundup page that presents the findings as citable one-liners, so you capture the links your data generates. The formats at the bottom aren't dead — guides, templates, and thought leadership earn their keep on rankings, conversions, and brand. Judge each piece by the job it's for, and don't expect links from formats that don't earn them.
+
+To get those assets in front of the people who link, and to point their authority at the pages that need it, see **link-building**.
 
 For programmatic content at scale, see **programmatic-seo** skill.
 
@@ -334,7 +334,7 @@ Score each idea on four factors:
 
 | Idea | Customer Impact (40%) | Content-Market Fit (30%) | Search Potential (20%) | Resources (10%) | Total |
 |------|----------------------|-------------------------|----------------------|-----------------|-------|
-| Topic A | 8 | 9 | 7 | 6 | 8.0 |
+| Topic A | 8 | 9 | 7 | 6 | 7.9 |
 | Topic B | 6 | 7 | 9 | 8 | 7.1 |
 
 Score 1-10 per factor, multiply by the weight, sum for the total. Rank the list; make the top-scoring pieces first.
@@ -388,25 +388,43 @@ For the full distribution spine—the Content Distribution Flywheel, platform ha
 
 ---
 
-## Output Format
+## Output
 
-When creating a content strategy, provide:
+- **Deliverable.** Follows `references/content-strategy-template.md`, every section in order and within its word range; a section that does not apply says "Not applicable" and why. It always contains, named as the method names them:
+  - for existing content, the **diagnosis**: why the content feels random (no pillars, no hub and spoke, topics chosen one at a time, no buyer stage), why traffic is flat, and the topical authority gap, from `list_content` and `get_content_metrics`;
+  - **Content Pillars** (3 to 5), each with its subtopic clusters;
+  - **Keyword Research by Buyer Stage**: awareness, consideration, decision and implementation, with the keyword or question for each stage ("not collected" for volume without Treg);
+  - **Searchable vs Shareable**: the mix, with the **Calendar Split: 60/30/10** as the starting ratio;
+  - **Content Types** recommended for each priority piece, from the method's searchable, shareable and link-earning formats;
+  - **Prioritizing Content Ideas** with the scoring template (customer impact 40%, content-market fit 30%, search potential 20%, resource requirements 10%), with high-impact, lower-effort pieces scheduled first;
+  - **hub and spoke** clusters for topical authority: a pillar (hub) page, 8 to 15 spokes where the topic supports it, and the internal linking between hub and spokes;
+  - **Content Ideation Sources** used: keyword data, call transcripts, surveys, forum research (Reddit, Quora, Hacker News, and for developer audiences Stack Overflow, GitHub discussions and Discord), competitor analysis, sales and support input;
+  - for a developer audience, the developer notes: technical depth and practical value (code, benchmarks, working examples), substance over marketing language, and the developer community channels where the pieces are found;
+  - the publishing cadence and calendar;
+  - distribution per **Treat Content Like a Product** and **Create Once, Distribute Twice**: content as brand surface area, each piece as its own launch, the failure modes **spray-and-pray**, **platform dependency** and **the ownership paradox**, and **The ORB Framework as a funnel** (borrowed to rented to owned, routing back to owned), cross-linking `artemis:launch` for the ORB channel playbook and `artemis:social` for atomization.
+  Distribution cites `references/content-distribution.md`; a CMS question cites `references/headless-cms.md`. A narrow question (which of three formats, how to prioritize a list, what a cluster looks like) fills the sections it touches in full and marks the rest "Not applicable". Match the specificity of `references/example-stackdock.md`, not its lengths, channels or numbers.
+- **Becomes.** One artifact: `save_artifact(type: "content_strategy", title: "Content strategy: <subject> <YYYY-MM-DD>", content: <the strategy>, skill_used: "artemis:content-strategy", tags: ["artemis", "content-strategy", "<audience slug>"])`. A same-day rerun uses `update_artifact`. When the research shows a pillar the context does not cover, or an audience phrase missing from `customerLanguage`, call `propose_context_update`.
+- **Tasks.** On a yes, one task per top-five topic, imperative and dated from the cadence: `create_task({ "title": "Draft 'Retry budgets for webhook consumers' (spoke 3, Reliability pillar)", "description": "Content strategy <artifact id>, priority score 8.6, target keyword 'webhook retry policy'.", "priority": "high", "due_date": "2026-12-08" })`.
+- **Score.** Against the `content-strategy` rubric, routed by conventions section 6. When `get_rubric` errors or the workspace has none, score against the shipped `references/content-strategy-rubric.md`, write "Scored against the shipped content-strategy rubric" in the score line, and still print every dimension and the total.
+- **Ends with.** One `yes_no` decision, created with:
 
-### 1. Content Pillars
-- 3-5 pillars with rationale
-- Subtopic clusters for each pillar
-- How pillars connect to product
+  ```json
+  {
+    "type": "yes_no",
+    "skill": "artemis:content-strategy",
+    "question": "Approve the 4 pillars and the top 5 topics as the content plan?",
+    "summary": "Content strategy for backend leads, 4 pillars, 5 priority topics; scored 8.2/10.",
+    "artifact_id": "art_733",
+    "evidence_url": "https://example.quivergtm.dev/research/r_31",
+    "recommend": "yes",
+    "reason": "Every pillar cites a research entry; search potential not collected without Treg.",
+    "score": 8.2,
+    "action": { "skill": "decisions", "params": { "mode": "set_status", "artifact_id": "art_733", "status": "approved" } }
+  }
+  ```
 
-### 2. Priority Topics
-For each recommended piece:
-- Topic/title
-- Searchable, shareable, or both
-- Content type (use-case, hub/spoke, thought leadership, etc.)
-- Target keyword and buyer stage
-- Why this topic (customer research backing)
-
-### 3. Topic Cluster Map
-Visual or structured representation of how content interconnects.
+  When `create_decision` does not exist, print the conventions section 9 Decisions block. The plan stays in the workspace, so `artemis-public` is `"false"`.
+- **Unattended runs (conventions 11a).** Never end on questions. Take the most reasonable reading of the request and context, state each assumption in one line, list it under **Open decisions**, raise one `answer` decision per assumption that changes the plan (the goal, the writers and hours, the formats), and still end with the `yes_no` decision above. A run that produced a strategy never ends on questions alone.
 
 ---
 
@@ -431,6 +449,7 @@ Visual or structured representation of how content interconnects.
 
 - **copywriting**: For writing individual content pieces
 - **seo-audit**: For technical SEO and on-page optimization
+- **link-building**: For earning links to the content and the pages it supports
 - **ai-seo**: For optimizing content for AI search engines and getting cited by LLMs
 - **programmatic-seo**: For scaled content generation
 - **site-architecture**: For page hierarchy, navigation design, and URL structure

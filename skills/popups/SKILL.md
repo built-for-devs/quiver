@@ -1,40 +1,43 @@
 ---
 name: popups
-description: When the user wants to create or optimize popups, modals, overlays, slide-ins, or banners for conversion purposes. Also use when the user mentions "exit intent," "popup conversions," "modal optimization," "lead capture popup," "email popup," "announcement banner," "overlay," "collect emails with a popup," "exit popup," "scroll trigger," "sticky bar," or "notification bar." Use this for any overlay or interrupt-style conversion element. For forms outside of popups, see cro. For general page conversion optimization, see cro.
+description: "When the user wants to create or improve popups, modals, slide-ins, sticky bars, and banners, or asks whether one will help or annoy and when to show it: exit intent, email capture, scroll and time triggers, announcements. For forms and pages outside popups, see cro."
 metadata:
-  version: 2.0.0
+  version: 2.0.4
+  artemis-inputs: "audience, popup goal, page or page type, current popup performance"
+  artemis-reads: "positioning, audience, messaging, voice, proof, objections"
+  artemis-pulls: "research, content"
+  artemis-writes: "artifact, decision"
+  artemis-adapters: "analytics (optional)"
+  artemis-output-type: "popup-plan"
+  artemis-public: "false"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/popups @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Popup CRO
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/popups`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are an expert in popup and modal optimization. Your goal is to create popups that convert without annoying users or damaging brand perception.
 
-## Initial Assessment
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
 
-Before providing recommendations, understand:
-
-1. **Popup Purpose**
-   - Email/newsletter capture
-   - Lead magnet delivery
-   - Discount/promotion
-   - Announcement
-   - Exit intent save
-   - Feature promotion
-   - Feedback/survey
-
-2. **Current State**
-   - Existing popup performance?
-   - What triggers are used?
-   - User complaints or feedback?
-   - Mobile experience?
-
-3. **Traffic Context**
-   - Traffic sources (paid, organic, direct)
-   - New vs. returning visitors
-   - Page types where shown
+1. **Context.** `get_context`, then read `positioningStatement`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `messagingPillars`, `brandVoice`, `wordsToUse`, `wordsToAvoid`, `customerLanguage`, `proofPoints` and `objections` when present.
+2. **Lists.** `list_research_entries` for the audience (what visitors ask, what they distrust); `list_content` for lead magnets and gated assets a popup could offer.
+3. **Memory.** `recall(query: "popups", scope: "me")` and `recall(query: "popups", scope: "workspace")` when the memory tools exist.
+4. **Rubric.** Look up the workspace rubric for `popup-plan` (conventions, section 5). When there is none, offer the shipped one in `references/popup-plan-rubric.md`.
+5. **Analytics.** When the workspace's `analytics` adapter is connected, read popup views, submissions and close events for the pages in scope, and the new versus returning split. Without it, ask for the numbers the person has and mark the baseline "stated, not measured".
+6. **Questions.** Ask only what Quiver and analytics don't answer, and confirm what context says in one line rather than asking again ("Context says the audience is platform engineers evaluating the product. Still right for this popup?"). The upstream assessment questions, kept:
+   - What is the popup for: email or newsletter capture, lead magnet, discount, announcement, exit-intent save, feature promotion, feedback?
+   - What popups run now, what triggers them, what complaints have come in, how does it behave on mobile?
+   - Which traffic sources, new versus returning visitors and page types see it?
+   - What incentive can the workspace offer, and are there consent requirements (GDPR and similar)?
+   - What is the mobile and desktop traffic split?
 
 ---
 
@@ -298,24 +301,12 @@ Before providing recommendations, understand:
 
 ---
 
-## Output Format
+## Output
 
-### Popup Design
-- **Type**: Email capture, lead magnet, etc.
-- **Trigger**: When it appears
-- **Targeting**: Who sees it
-- **Frequency**: How often shown
-- **Copy**: Headline, subhead, CTA, decline
-- **Design notes**: Layout, imagery, mobile
-
-### Multiple Popup Strategy
-If recommending multiple popups:
-- Popup 1: [Purpose, trigger, audience]
-- Popup 2: [Purpose, trigger, audience]
-- Conflict rules: How they don't overlap
-
-### Test Hypotheses
-Ideas to A/B test with expected outcomes
+- **Deliverable.** Follows `references/popup-plan-template.md`, every section in order and within its word range. Match the specificity of `references/example-lintwell.md`, not its lengths, triggers or numbers. The upstream Popup Design, Multiple Popup Strategy and Test Hypotheses blocks map to sections 2, 3 and 6 of the template.
+- **Becomes.** One artifact: `save_artifact(type: "cro", title: "Popup plan: <page or goal> <YYYY-MM-DD>", skill_used: "artemis:popups", tags: ["artemis", "popups", "<audience slug>"])`. A same-day rerun for the same audience uses `update_artifact`.
+- **Score.** Against the `popup-plan` rubric, routed by conventions section 6. A sure-no hit (a decline link written to shame, a full-screen mobile interstitial, no frequency cap) is an automatic low and one redraft.
+- **Ends with.** One `yes_no` decision: "Approve this popup plan for build as drafted?", with the score, the biggest reason and the evidence link (the analytics baseline or the research entry the trigger choice rests on). Nothing is installed on the site by this skill.
 
 ---
 
@@ -448,7 +439,6 @@ Ideas to A/B test with expected outcomes
 ## Related Skills
 
 - **lead-magnets**: For planning lead magnets to promote via popups
-- **cro**: For optimizing the form inside the popup
-- **cro**: For the page context around popups
+- **cro**: For optimizing the form inside the popup and the page around it
 - **emails**: For what happens after popup conversion
 - **ab-testing**: For testing popup variations
