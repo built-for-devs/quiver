@@ -33,7 +33,7 @@ vi.mock('@/lib/db/integrations', () => ({
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerIntegrationTools } from '@/mcp/tools/integrations';
-import { categoryEntry, parseIntegrations, validateIntegration } from '@/lib/integrations/config';
+import { categoryEntry, looksLikeSecret, parseIntegrations, validateIntegration } from '@/lib/integrations/config';
 import { READ_ONLY_TOOLS } from '@/mcp/lib/read-only-tools';
 
 type Result = { content: { text: string }[]; isError?: boolean };
@@ -61,6 +61,26 @@ describe('validateIntegration', () => {
     expect(validateIntegration('crm', 'Attio CRM', {}).ok).toBe(false);
     expect(validateIntegration('crm', 'attio', { stage: 5 }).ok).toBe(false);
     expect(validateIntegration('crm', 'attio', { key: 'sk_live_abcdefghijklmnop' }).ok).toBe(false);
+  });
+
+  it('accepts long real field names and refuses token-shaped values', () => {
+    for (const name of ['hs_latest_sequence_enrolled_date', 'properties.hs_analytics_first_touch_converting_campaign', 'custom_field_lifecycle_stage_entered_at_2024', 'Lifecycle Stage Entered Date And Time Of Last Change']) {
+      expect(looksLikeSecret(name), name).toBe(false);
+      expect(validateIntegration('crm', 'hubspot', { stage: name }).ok, name).toBe(true);
+    }
+    for (const token of [
+      'sk_live_abcdefghijklmnop',
+      'xoxb-1234567890-abcdefghij',
+      'ghp_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8',
+      'github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyz',
+      'AKIAIOSFODNN7EXAMPLE',
+      'Bearer abc.def.ghi',
+      'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc',
+      'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3z',
+    ]) {
+      expect(looksLikeSecret(token), token).toBe(true);
+    }
+    expect(looksLikeSecret('qvr_abcdefghijklmnop')).toBe(false);
   });
 
   it('reads leniently', () => {

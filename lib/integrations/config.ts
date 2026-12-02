@@ -74,8 +74,22 @@ export function parseIntegrations(stored: unknown): IntegrationsConfig {
   return out;
 }
 
-/** Looks like a key or token: long, unbroken, mixed. Never stored as a mapping. */
-const SECRET_LIKE = /\b(sk|pk|rk|xox[abp]|ghp|qvr)[_-][A-Za-z0-9_-]{8,}|^[A-Za-z0-9+/_-]{32,}$/;
+/** Known credential prefixes: Stripe-style keys, Slack and GitHub tokens, AWS key ids, bearer headers, JWTs. */
+const TOKEN_PREFIX = /^(?:(?:sk|pk|rk)_(?:live|test)_|xox[abprs][-_]|gh[pousr]_|github_pat_|AKIA[0-9A-Z]{12}|bearer\s|eyJ[A-Za-z0-9_-]+\.)/i;
+
+/**
+ * Whether a mapping value looks like a key or token rather than a field
+ * name. A known credential prefix, or a long unbroken run (24+ characters,
+ * no spaces or dots) that mixes upper case, lower case and digits, the way
+ * generated tokens do. Field names are words joined by `_`, `-` or `.`, so
+ * long ones such as `hs_latest_sequence_enrolled_date` pass.
+ */
+export function looksLikeSecret(value: string): boolean {
+  const v = value.trim();
+  if (TOKEN_PREFIX.test(v)) return true;
+  if (v.length < 24 || /[\s.]/.test(v)) return false;
+  return /[a-z]/.test(v) && /[A-Z]/.test(v) && /[0-9]/.test(v) && /^[A-Za-z0-9+/=_-]+$/.test(v);
+}
 
 export type IntegrationValidation = { ok: true; entry: IntegrationEntry } | { ok: false; error: string };
 
@@ -92,7 +106,7 @@ export function validateIntegration(category: string, tool: string, fields: Reco
     if (typeof value !== 'string' || !value.trim() || value.length > MAX_MAPPING_CHARS) {
       return { ok: false, error: `The mapping for "${key.slice(0, 40)}" must be 1 to 200 characters of text.` };
     }
-    if (SECRET_LIKE.test(value.trim())) {
+    if (looksLikeSecret(value)) {
       return { ok: false, error: 'A mapping looks like a key or token. Credentials never go in the integrations config.' };
     }
     out[key.trim()] = value.trim();
