@@ -114,6 +114,9 @@ const EXPECTED_TOOLS = [
   'resume_job',
   'list_runs',
   'list_jobs',
+  // Door-limit tools (2)
+  'get_door_limits',
+  'set_door_limits',
   // Artemis skill tools (2)
   'list_skills',
   'get_skill',

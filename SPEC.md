@@ -530,6 +530,10 @@ Artemis skills:
 - `list_skills`
 - `get_skill`
 
+Door limits:
+- `get_door_limits`
+- `set_door_limits`
+
 ### Rubrics and artifact scores
 
 - A rubric is an artifact of type `rubric` whose content is JSON: `output_type`, optional `audience`, `dimensions` (each with what a 0, 2, 4 and 5 look like), `sure_yes`, `sure_no`, `high`, `low` and `shape_prompt`. Every artifact write (MCP and REST) refuses a rubric body that does not parse and stores a valid one normalized (`lib/artifacts/rubric.ts`).
@@ -578,6 +582,19 @@ Artemis skills:
 - **Retries.** The 60-second retry guard on `save_artifact` returns an earlier artifact only when the title, type and content all match, and never for a save that carries `score` or `run_id`, so a quick redraft is saved and routed.
 - **Publishing stays in the app.** `save_content` takes `draft` or `review`; `update_content` takes `draft`, `review` or `archived`. Approving and publishing a content piece happen only in the Quiver app.
 - **Known output types.** An explicit `output_type` (and `update_artifact`'s `score.rubric_output_type`) that no catalog skill declares and no workspace rubric covers is refused as `unknown_output_type`, naming the closest valid ones. `none` overrides nothing: the run's skill is still checked. A rubric artifact may name a new output type.
+
+### MCP door limits
+
+Every MCP tool call passes these caps before its handler runs; over one, the call is refused by name (`{ refused, limit, message }`):
+
+| Door | Default | Counts |
+|---|---|---|
+| `get_skill_per_day` | 300 | `get_skill` calls per UTC day |
+| `writes_per_day` | 2000 | write-tool calls per UTC day (not `get_*`, `list_*`, `get_skill`, `run_started`, `run_finished` or the door tools themselves) |
+| `calls_per_user_per_minute` | 60 | tool calls per key per minute (the full key, the read-only key and the stdio server each count separately) |
+| `max_argument_bytes` | 1,000,000 | bytes of one call's arguments; `save_content`, `update_content`, `save_research_entry`, `update_research_entry`, `apply_context_update` and `propose_context_update` have no cap of their own until the workspace sets one, which then applies to every tool |
+
+`get_door_limits` shows them; `set_door_limits` changes them (`reset: true` restores the defaults). They are stored under the `doorLimits` workspace setting. The counters are kept in each server process's memory, so each process (and each serverless instance) enforces its own caps.
 
 ### `propose_context_update` vs `apply_context_update`
 

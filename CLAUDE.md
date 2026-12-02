@@ -172,6 +172,12 @@ Do not pause for: UI components, API routes, lib utilities, types, bug fixes, de
 - MCP never publishes content: `save_content` and `update_content` refuse `approved` and `published` (`MCP_CONTENT_STATUSES`); a person publishes in the app.
 - `get_skill` of a skill opens a run through `startRun` (`startedBy: 'mcp'`); a refused runner run is returned in the payload, never as a tool error. The read-only key opens no run, so `get_skill` stays a read for it. `artifacts.runId` and `content_pieces.runId` are loose references to `agent_runs.id`, checked by `mcp/lib/run-id.ts` before the write.
 
+### MCP door limit decisions
+
+- `registerAllTools` wraps the server with `enforceDoorLimits` (`lib/mcp/door-limits.ts`) before any group registers, so every handler passes the caps first; the per-minute door counts per key (`key:full`, `key:readonly`).
+- `lib/db/workspace-settings.ts` key `doorLimits` is written only by `setDoorLimits`. Counters are in-memory per process (`lib/mcp/door-counter.ts`), like `publicContentLimiter`.
+- A new tool that takes a long body with no cap of its own belongs in `TOOL_ARGUMENT_BYTE_OVERRIDES`; a new bookkeeping tool that must work at the write cap belongs in `WRITE_DOOR_EXEMPT_TOOLS`.
+
 ### Dark mode decisions
 
 - Tailwind dark mode is class-based (`darkMode: ['class']`).
@@ -181,7 +187,7 @@ Do not pause for: UI components, API routes, lib utilities, types, bug fixes, de
 
 ## MCP server quick reference
 
-- Tool groups registered in both stdio and HTTP MCP servers: context, campaign, artifact, session, performance, workspace, research, content, rubric, decision, integrations, run state, Artemis skills. Both servers register them through `registerAllTools` in `mcp/lib/register-tools.ts`; add a new group there, not in either entrypoint.
+- Tool groups registered in both stdio and HTTP MCP servers: context, campaign, artifact, session, performance, workspace, research, content, rubric, decision, integrations, run state, Artemis skills, door limits. Both servers register them through `registerAllTools` in `mcp/lib/register-tools.ts`; add a new group there, not in either entrypoint.
 - Stdio entrypoint: `mcp/index.ts`.
 - HTTP entrypoint: `app/api/mcp/route.ts`.
 - Build command for stdio server artifact: `cd mcp && npm install && npx prisma generate && npm run build`.

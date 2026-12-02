@@ -66,6 +66,8 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   // Run state
   'list_runs',
   'list_jobs',
+  // Door limits
+  'get_door_limits',
 ]);
 
 /** Whether a caller with `role` can call `tool`. */
