@@ -17,7 +17,7 @@
  * Edge cases:
  *   - Reading drops malformed entries rather than throwing.
  *   - Categories and tools are slugs; mapping keys and values are short text.
- *     No credentials belong here, and a value that looks like one is refused.
+ *     No credentials belong here, and a key or value that looks like one is refused.
  *   - Names an object already carries (`constructor`, `__proto__` and the like) are
  *     reserved: refused on write, skipped on read. Lookups go through
  *     `categoryEntry` (Object.hasOwn), and parsed maps have no prototype, so
@@ -90,6 +90,9 @@ export function validateIntegration(category: string, tool: string, fields: Reco
   for (const [key, value] of entries) {
     if (!key.trim() || key.length > MAX_MAPPING_CHARS) return { ok: false, error: 'Each mapping key is 1 to 200 characters.' };
     if (isReservedIntegrationName(key)) return { ok: false, error: `"${key.slice(0, 40)}" is a reserved name; choose another mapping key.` };
+    if (looksLikeSecret(key)) {
+      return { ok: false, error: 'A mapping key looks like a key or token. Credentials never go in the integrations config.' };
+    }
     if (typeof value !== 'string' || !value.trim() || value.length > MAX_MAPPING_CHARS) {
       return { ok: false, error: `The mapping for "${key.slice(0, 40)}" must be 1 to 200 characters of text.` };
     }
