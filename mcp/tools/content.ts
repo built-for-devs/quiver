@@ -19,6 +19,7 @@ import {
 import { getActiveContext } from '@/lib/db/context';
 import { text, error } from '../lib/response.js';
 import { resolveCampaignId } from '../lib/resolvers.js';
+import { resolveRunId } from '../lib/run-id.js';
 
 /**
  * Resolve a content piece by ID, slug, or title partial match.
@@ -150,9 +151,12 @@ export function registerContentTools(server: McpServer) {
       campaign_id: z.string().optional().describe('Campaign ID'),
       campaign_name: z.string().optional().describe('Campaign name'),
       status: z.string().optional().default('draft').describe('Initial status'),
+      run_id: z.string().trim().min(1).max(64).optional().describe('The run_id get_skill returned; stored on the piece'),
     },
     async (args) => {
       try {
+        const runLookup = await resolveRunId(args.run_id);
+        if ('error' in runLookup) return error(runLookup.error);
         // Validate content_type
         const VALID_CONTENT_TYPES = [
           'blog_post', 'case_study', 'landing_page', 'changelog',
@@ -237,6 +241,7 @@ export function registerContentTools(server: McpServer) {
           campaignId,
           contextVersionId: activeContext?.id,
           createdBy: 'mcp',
+          runId: args.run_id,
         });
 
         return text(

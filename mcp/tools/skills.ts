@@ -10,8 +10,13 @@
  * prompt of the same name, and each template, rubric, example and reference
  * file an MCP resource; `get_skill` is the floor that works in every client.
  *
- * Both tools only read, so both are on the read-only allowlist. A read-only
- * caller is shown only the Quiver tools it can call in `quiver_tools`.
+ * `get_skill` of a skill opens a run (`startRun`, job = the skill name unless
+ * `job` is given) with its `host`. Only a `runner` run can be refused; the
+ * skill is still returned, with `run_id: null` and `refused: { reason }`.
+ *
+ * Both tools are on the read-only allowlist. For the read-only key,
+ * `get_skill` opens no run (it never writes) and returns `run_id: null`, and
+ * `quiver_tools` lists only the Quiver tools that key can call.
  */
 
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -29,6 +34,8 @@ import {
   rubricUri,
   type SkillRubric,
 } from '@/lib/skills/skill-payload';
+import { startRun } from '@/lib/db/agent-runs';
+import { DEFAULT_RUN_HOST, JOB_SLUG, MAX_TIMEOUT_SECONDS, RUN_HOSTS, RUN_SCHEDULES, type RunRefusalReason } from '@/lib/agent/run-rules';
 import { canCallTool, type McpRole } from '../lib/read-only-tools.js';
 import { text, error } from '../lib/response.js';
 
@@ -46,7 +53,51 @@ export const listSkillsArgs = {
 export const getSkillArgs = {
   name: z.string().trim().min(1).max(64).describe('The skill or adapter name from list_skills'),
   audience: z.string().trim().max(64).optional().describe('Audience slug; picks the audience-specific workspace rubric'),
+  host: z.enum(RUN_HOSTS).optional().describe('Who runs it: "claude-app" (default), "scheduled" (a Claude scheduled task) or "runner" (the self-hosted Artemis runner)'),
+  job: z.string().trim().max(64).optional().describe('Run name; defaults to the skill name, so two runner jobs using one skill have separate locks'),
+  timeout_sec: z.number().int().positive().max(MAX_TIMEOUT_SECONDS).optional().describe('Runner only, required there: the lock is this plus five minutes'),
+  schedule: z.enum(RUN_SCHEDULES).optional().describe('"daily", "weekly" or "other"; a daily or weekly runner job runs once a day'),
+  force: z.boolean().optional().describe('Runner only: start even though the job already ran today (never overrides paused or locked)'),
 };
+
+/** Who MCP writes are recorded as. */
+const MCP_ACTOR = 'mcp';
+
+type RunArgs = {
+  host?: (typeof RUN_HOSTS)[number];
+  job?: string;
+  timeout_sec?: number;
+  schedule?: (typeof RUN_SCHEDULES)[number];
+  force?: boolean;
+};
+
+type RunOpening =
+  | { run_id: string; expired_run_ids: string[] }
+  | { run_id: null; refused?: { reason: RunRefusalReason }; expired_run_ids: string[] };
+
+/**
+ * Open the run for a skill (run_started with the skill as the job). Only a
+ * runner run can be refused; the refusal is returned, never thrown.
+ */
+async function openRun(skill: string, args: RunArgs): Promise<RunOpening | { error: string }> {
+  const host = args.host ?? DEFAULT_RUN_HOST;
+  const job = (args.job ?? skill).toLowerCase();
+  if (!JOB_SLUG.test(job)) return { error: `job '${args.job}' is not a slug: lowercase letters, digits, - and _.` };
+  if (host === 'runner' && args.timeout_sec === undefined) {
+    return { error: 'A runner run needs timeout_sec: its lock is the timeout plus five minutes.' };
+  }
+  const result = await startRun({
+    job,
+    host,
+    timeoutSec: args.timeout_sec,
+    schedule: args.schedule ?? 'other',
+    force: host === 'runner' ? args.force ?? false : false,
+    startedBy: MCP_ACTOR,
+    skill,
+  });
+  if ('refused' in result) return { run_id: null, refused: { reason: result.reason }, expired_run_ids: result.expiredRunIds };
+  return { run_id: result.runId, expired_run_ids: result.expiredRunIds };
+}
 
 /** The workspace's own rubric for an output type, as `get_skill` and rubric resources return it. */
 export async function workspaceRubric(outputType: string, audience?: string | null): Promise<SkillRubric | null> {
@@ -103,7 +154,7 @@ export function registerSkillTools(server: McpServer, options: SkillToolOptions)
     }
   );
 
-  server.tool('get_skill', GET_SKILL_DESCRIPTION, getSkillArgs, async ({ name, audience }) => {
+  server.tool('get_skill', GET_SKILL_DESCRIPTION, getSkillArgs, async ({ name, audience, ...runArgs }) => {
     try {
       const catalog = catalogOf();
       if (!catalog.loaded) return error(catalogUnavailableMessage(catalog));
@@ -121,7 +172,12 @@ export function registerSkillTools(server: McpServer, options: SkillToolOptions)
         toolNames: options.toolNames(),
       });
       const visible = { ...payload, quiver_tools: payload.quiver_tools.filter((t) => canCallTool(role, t)) };
-      return text(JSON.stringify(visible, null, 2));
+      // An adapter is not a run: a skill loads it, inside the skill's own run.
+      // The read-only key never writes, so it opens none either.
+      const noRun: RunOpening = { run_id: null, expired_run_ids: [] };
+      const run = payload.kind === 'skill' && role === 'full' ? await openRun(payload.name, runArgs) : noRun;
+      if ('error' in run) return error(run.error);
+      return text(JSON.stringify({ ...visible, ...run }, null, 2));
     } catch (err) {
       console.error('[quiver-mcp] get_skill error:', err);
       return error(err instanceof Error ? err.message : 'Failed to load the skill');

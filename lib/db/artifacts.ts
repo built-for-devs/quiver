@@ -63,6 +63,8 @@ export async function createArtifact(data: {
   contextVersionId?: string;
   tags?: string[];
   createdBy: string;
+  /** The run that produced it (MCP save_artifact `run_id`). */
+  runId?: string;
 }) {
   return prisma.artifact.create({
     data: {
@@ -75,6 +77,7 @@ export async function createArtifact(data: {
       contextVersionId: data.contextVersionId,
       tags: data.tags ?? [],
       createdBy: data.createdBy,
+      runId: data.runId,
     },
   });
 }
@@ -264,6 +267,8 @@ export async function createArtifactVersion(
       parentArtifactId: parentId,
       tags: data.tags ?? parent.tags,
       createdBy: data.createdBy,
+      // A new version is the same deliverable: it stays linked to its run.
+      runId: parent.runId,
       ...(data.score !== undefined ? { score: data.score } : {}),
     },
   });

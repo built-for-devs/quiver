@@ -207,6 +207,8 @@ export async function createContentPiece(data: {
   artifactId?: string;
   contextVersionId?: string;
   createdBy: string;
+  /** The run that produced it (MCP save_content `run_id`). */
+  runId?: string;
 }) {
   const slug = data.slug || await generateSlug(data.title);
 
@@ -233,6 +235,7 @@ export async function createContentPiece(data: {
       artifactId: data.artifactId,
       contextVersionId: data.contextVersionId,
       createdBy: data.createdBy,
+      runId: data.runId,
     },
     include: {
       campaign: { select: { id: true, name: true } },
