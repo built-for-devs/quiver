@@ -70,7 +70,7 @@ export const createDecisionArgs = {
   idempotency_key: z
     .string()
     .optional()
-    .describe('A key per run and artifact; a repeat create with the same key returns the existing decision. Keys starting "auto:" or "score:", ending ":lock-expired" or containing "#" are reserved for keys Quiver builds.'),
+    .describe('A key per run and artifact; a repeat create with the same key returns the existing decision. Keys starting "auto:" or "score:" or containing "#" are reserved for keys Quiver builds; "<run id>:lock-expired" is the shared key for the decision about a dead run.'),
 };
 
 export function registerDecisionTools(server: McpServer) {

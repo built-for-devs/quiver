@@ -120,12 +120,16 @@ describe('idempotency keys', () => {
     expect(buildDecisionKey({ question: 'ship it?', artifactId: 'a1' })).not.toBe(a);
   });
 
-  it('reserves auto:, #, score: and :lock-expired for keys Quiver builds', () => {
+  it('reserves auto:, # and score: for keys Quiver builds', () => {
     expect(callerKeyError(undefined)).toBeNull();
     expect(callerKeyError('run-1:art-1')).toBeNull();
-    for (const key of ['auto:mine', 'plan#2', 'score:a1:between', 'SCORE:a1:x', 'run-9:lock-expired']) {
+    for (const key of ['auto:mine', 'plan#2', 'score:a1:between', 'SCORE:a1:x']) {
       expect(callerKeyError(key), key).toMatch(/reserved/);
     }
+  });
+
+  it('lets a runner use <run id>:lock-expired, the key Quiver uses too, so both write one decision', () => {
+    expect(callerKeyError('run-9:lock-expired')).toBeNull();
   });
 });
 
@@ -362,7 +366,7 @@ describe('MCP decision tools', () => {
   });
 
   it('create_decision refuses a caller key Quiver reserves', async () => {
-    for (const key of ['auto:mine', 'plan#2', 'score:a1:between', 'run-1:lock-expired']) {
+    for (const key of ['auto:mine', 'plan#2', 'score:a1:between']) {
       const result = await tools().get('create_decision')!({ question: 'Ship?', idempotency_key: key });
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toMatch(/idempotency_key .* is reserved/);

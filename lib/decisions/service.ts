@@ -16,10 +16,11 @@
  *   - A workspace holding PENDING_DECISION_CAP pending decisions gets a named
  *     429 refusal, `pending_decision_cap: …`, from `raiseDecision`.
  *   - `raiseDecision` refuses (400) a reserved idempotency key in its input
- *     (`callerKeyError`: `auto:`, `#`, `score:`, `:lock-expired`), whoever the
- *     caller. Quiver builds those keys itself: derived keys here
- *     (`deriveKey`), and `score:<artifact id>:<outcome>` and
- *     `<run id>:lock-expired` in server code, which passes `serverKey: true`.
+ *     (`callerKeyError`: `auto:`, `#`, `score:`), whoever the caller. Quiver
+ *     builds those keys itself: derived keys here (`deriveKey`), and
+ *     `score:<artifact id>:<outcome>` in server code, which passes
+ *     `serverKey: true`. `<run id>:lock-expired` is shared with the runner on
+ *     purpose and is not reserved.
  *   - A system decision (`raiseSystemDecision`) skips the pending cap. When it
  *     still cannot be created, the question is logged as an error so a dead
  *     run is never silent.

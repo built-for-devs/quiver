@@ -14,8 +14,8 @@
  *   - A caller's own key (the agent's `<run id>:lock-expired`) is kept as is
  *     and dedupes across every status.
  *   - The built key is prefixed `auto:`, and a caller's key may not start
- *     with `auto:` or `score:`, end with `:lock-expired` or contain `#`
- *     (`callerKeyError`), so a caller's key and
+ *     with `auto:` or `score:` or contain `#` (`callerKeyError`), so a
+ *     caller's key and
  *     a derived one (or its `<key>#<n>` generations) cannot be the same,
  *     and dedupes only against PENDING decisions (`dedupe: 'pending_only'`
  *     in lib/db/decisions.ts): a recurring decision with no artifact or
@@ -52,15 +52,15 @@ export const DERIVED_KEY_PREFIX = 'auto:';
 
 /** Prefix of the keys Quiver builds for score decisions: `score:<artifact id>:<outcome>`. */
 export const SCORE_KEY_PREFIX = 'score:';
-/** Suffix of the key Quiver builds for a run whose lock expired: `<run id>:lock-expired`. */
-export const LOCK_EXPIRED_KEY_SUFFIX = ':lock-expired';
-
 /**
  * Why a caller-supplied idempotency key is refused, or null. Reserved for
  * keys Quiver builds itself: `auto:` and `#` (derived keys and their
- * generations), `score:` (score decisions) and `:lock-expired` (a dead
- * run), so a caller can never pre-empt or answer for one of them. Checked
- * case-insensitively.
+ * generations) and `score:` (score decisions), so a caller can never
+ * pre-empt one of them. Checked case-insensitively.
+ *
+ * `<run id>:lock-expired` is deliberately NOT reserved: the self-hosted
+ * runner raises that decision for a dead run with the same key Quiver uses,
+ * so whichever writes first wins and there is one decision.
  */
 export function callerKeyError(key: string | undefined): string | null {
   if (key === undefined) return null;
@@ -68,10 +68,9 @@ export function callerKeyError(key: string | undefined): string | null {
   if (
     lower.startsWith(DERIVED_KEY_PREFIX) ||
     lower.includes('#') ||
-    lower.startsWith(SCORE_KEY_PREFIX) ||
-    lower.endsWith(LOCK_EXPIRED_KEY_SUFFIX)
+    lower.startsWith(SCORE_KEY_PREFIX)
   ) {
-    return `idempotency_key '${key}' is reserved: a key you pass may not start with "auto:" or "score:", end with ":lock-expired" or contain "#", which Quiver uses for the keys it builds. Use another key, or leave it out.`;
+    return `idempotency_key '${key}' is reserved: a key you pass may not start with "auto:" or "score:" or contain "#", which Quiver uses for the keys it builds. Use another key, or leave it out.`;
   }
   return null;
 }
