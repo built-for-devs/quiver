@@ -60,7 +60,7 @@ Back up the database before every upgrade. Apply the new version's migrations, a
 
 ### Upgrading from 1.x to 2.0
 
-Quiver 2.0 adds migrations `0009_grant_middleware_reads` and `0009a_row_level_security`. `0009a` runs `ALTER TABLE ... ENABLE ROW LEVEL SECURITY`, which only the table's owner can do. If you skip the checks below, either the migration fails with a permission error, or it succeeds and the app's database role sees empty tables.
+Quiver 2.0 adds migrations `0009` through `0015`, including new tables such as `decisions`, `workspace_settings`, `agent_runs`, and `agent_jobs`. Two of them need the table owner: `0009_grant_middleware_reads` grants `service_role` read access to two tables, and `0009a_row_level_security` runs `ALTER TABLE ... ENABLE ROW LEVEL SECURITY`. If you skip the checks below, either the migration fails on `0009` or `0009a` with a permission error, or it succeeds and the app's database role sees empty tables.
 
 1. Back up the database.
 2. Find the role that owns the Quiver tables. In the Supabase SQL editor or `psql`, run:
@@ -77,14 +77,30 @@ Quiver 2.0 adds migrations `0009_grant_middleware_reads` and `0009a_row_level_se
    npx prisma migrate deploy
    ```
 
-   Under any other role, `0009a` fails and the remaining migrations are not applied.
+   Under a role that does not own the tables, `0009` or `0009a` fails and the remaining migrations are not applied.
 4. Connect with the `DATABASE_URL` the app uses and check its role:
 
    ```sql
    select rolname, rolbypassrls from pg_roles where rolname = current_user;
    ```
 
-   The simplest option is to point `DATABASE_URL` at the table owner from step 2. If you keep a separate app role, it needs both `BYPASSRLS` and ordinary database privileges: `USAGE` on the `public` schema and `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on the Quiver tables. A `rolbypassrls` value of `t` confirms only the RLS exemption. Check privileges on newly migrated tables too, such as `decisions`: grants on older tables do not carry over. Have the migration owner grant access to new Quiver tables after each migration or configure default table privileges for that owner.
+   The simplest option is to point `DATABASE_URL` at the table owner from step 2. If you keep a separate app role, it needs both ordinary database privileges and `BYPASSRLS`. Connected as the table owner, run the following, replacing `<app_role>` with the app's role and `<owner>` with the owner from step 2:
+
+   ```sql
+   grant usage on schema public to <app_role>;
+   grant select, insert, update, delete on all tables in schema public to <app_role>;
+   alter default privileges for role <owner> in schema public grant select, insert, update, delete on tables to <app_role>;
+   ```
+
+   The last line covers tables that `<owner>` creates in later migrations. Without it, grants on older tables do not carry over to new ones such as `decisions`. Quiver's tables use text ids and no sequences, so no sequence grants are needed.
+
+   Every Quiver table has row-level security enabled with no policies, so without `BYPASSRLS` the app role reads no rows and every insert fails with `new row violates row-level security policy`. To give the role `BYPASSRLS`, run:
+
+   ```sql
+   alter role <app_role> bypassrls;
+   ```
+
+   This needs a superuser; the table owner cannot run it. On Supabase, point `DATABASE_URL` at the table owner instead. A `rolbypassrls` value of `t` confirms only the RLS exemption, not the table privileges.
 
 5. Deploy `v2.0.0`, then sign in and start a **Strategy** session.
 
@@ -98,7 +114,7 @@ Quiver 2.0 adds migrations `0009_grant_middleware_reads` and `0009a_row_level_se
 | Invite links return to the wrong host | Check that `NEXT_PUBLIC_APP_URL` matches the Supabase Site URL and that the full `/invite` URL is in Supabase's redirect allowlist. |
 | AI session does not stream | Check the server logs and that the production environment has a valid Anthropic API key with access to the model in [`lib/ai/client.ts`](../lib/ai/client.ts). |
 | Remote MCP returns `401` or `403` | Check the URL and the `Authorization: Bearer <your-secret>` header. A valid read-only token cannot call tools outside the allowlist. |
-| `npx prisma migrate deploy` fails on `0009a_row_level_security` with a permission error | `DIRECT_URL` is not connected as the table owner. Prisma records the migration as failed and refuses to continue. Point `DIRECT_URL` at the owner (see [Upgrading from 1.x to 2.0](#upgrading-from-1x-to-20)), run `npx prisma migrate resolve --rolled-back 0009a_row_level_security`, then run `npx prisma migrate deploy` again. |
+| `npx prisma migrate deploy` fails on `0009_grant_middleware_reads` or `0009a_row_level_security` with a permission error | `DIRECT_URL` is not connected as the table owner. Prisma records the migration as failed and refuses to continue. Point `DIRECT_URL` at the owner (see [Upgrading from 1.x to 2.0](#upgrading-from-1x-to-20)), run `npx prisma migrate resolve --rolled-back <migration>` with the name of the migration that failed, then run `npx prisma migrate deploy` again. |
 | The app shows empty lists or table permission errors right after an upgrade | Check both RLS access and schema and table privileges for the `DATABASE_URL` role. See [Upgrading from 1.x to 2.0](#upgrading-from-1x-to-20). |
 | The stdio MCP server exits at startup and names a missing `conventions/SKILL.md` path | The server could not find the skill catalog next to `mcp/dist/index.js`. Run it from a full checkout, or set `QUIVER_SKILLS_DIR` to the absolute path of the `skills` directory when the catalog lives elsewhere. |
 | The monthly job returns HTTP 200 but does not run | Inspect the response and logs. Without `CRON_SECRET` in production, the route returns an error body with HTTP 200 and skips the report. |
@@ -107,7 +123,7 @@ Quiver 2.0 adds migrations `0009_grant_middleware_reads` and `0009a_row_level_se
 
 For a Supabase-backed deployment, middleware checks membership and active context through the Data API. Migration [`0009_grant_middleware_reads`](../prisma/migrations/0009_grant_middleware_reads/migration.sql) grants `service_role` read access to `team_members` and `context_versions`. Migration [`0009a_row_level_security`](../prisma/migrations/0009a_row_level_security/migration.sql) enables row-level security without adding policies for browser roles.
 
-Run migrations with `DIRECT_URL` connected as the table owner (usually `postgres` on Supabase); `0009a` fails under any other role. For Prisma at runtime, `DATABASE_URL` must use the owner or a role with both `BYPASSRLS` and the required schema and table privileges. See [Upgrading from 1.x to 2.0](#upgrading-from-1x-to-20) for the role check. The Supabase service role bypasses RLS; the public `anon` key does not. Do not change the RLS policies or expose the service-role key to fix a login problem.
+Run migrations with `DIRECT_URL` connected as the table owner (usually `postgres` on Supabase); `0009` or `0009a` fails under any other role. For Prisma at runtime, `DATABASE_URL` must use the owner or a role with both `BYPASSRLS` and the required schema and table privileges. See [Upgrading from 1.x to 2.0](#upgrading-from-1x-to-20) for the role check and the SQL to set up a separate role. The Supabase service role bypasses RLS; the public `anon` key does not. Do not change the RLS policies or expose the service-role key to fix a login problem.
 
 ### Remote MCP behind a reverse proxy
 
