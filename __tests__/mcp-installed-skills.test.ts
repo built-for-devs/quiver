@@ -136,6 +136,8 @@ describe('get_skill', () => {
     expect(body.example).toBeNull();
     expect(body.resources).toEqual([{ uri: 'artemis://installed/launch-kit/references/method.md', kind: 'reference' }]);
     expect(body.quiver_tools).toEqual(['get_context']);
+    expect(body.source).toBe('installed');
+    expect(body.notice).toMatch(/installed from a public GitHub repository.*not reviewed/i);
     expect(body.run_id).toBe('run_i');
     expect(h.startRun).toHaveBeenCalledWith(expect.objectContaining({ job: 'launch-kit', skill: 'launch-kit' }));
   });

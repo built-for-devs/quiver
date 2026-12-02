@@ -11,7 +11,14 @@
  *   `INSTALL_LIMITS`, `isValidGithubRef`.
  *
  * Edge cases:
- *   - Repo path validated against owner/repo regex; bad input throws.
+ *   - Repo path validated against owner/repo regex, with no `.` or `..`
+ *     segment; bad input throws.
+ *   - The ref is resolved to a commit sha first (`githubSha`), and every file
+ *     is fetched at that sha, so one install reads one commit even if the
+ *     branch moves mid-install. A ref that names no commit throws.
+ *   - Frontmatter `name` at most 64 characters, `description` at most 500.
+ *   - The tree listing is byte-capped and refused when GitHub marks it
+ *     `truncated` (a partial listing would silently drop references).
  *   - Missing SKILL.md → throws.
  *   - Empty SKILL.md → throws.
  *   - Missing frontmatter `name` or `description` → throws naming the field.
@@ -53,6 +60,11 @@ export const INSTALL_LIMITS = {
   referenceChars: 120_000,
   totalReferenceChars: 1_000_000,
   fetchConcurrency: 4,
+  /** Frontmatter `name` and `description` caps. */
+  nameChars: 64,
+  descriptionChars: 500,
+  /** The git tree listing, as JSON bytes. */
+  treeBytes: 2_000_000,
   /** Every GitHub request is aborted after this long. */
   fetchTimeoutMs: 15_000,
 } as const;
@@ -112,6 +124,8 @@ export interface FetchedSkill {
   githubRef: string;
   /** The Artemis contract when the skill declares one; null for a plain skill. */
   artemis: ArtemisContract | null;
+  /** The commit the ref resolved to; every file was fetched at it. */
+  githubSha: string;
 }
 
 const ARTEMIS_REQUIRED = ['artemis-output-type', 'artemis-reads', 'artemis-writes', 'artemis-public'] as const;
@@ -158,7 +172,7 @@ export async function fetchSkillFromGithub(
   githubRepo: string,
   ref?: string
 ): Promise<FetchedSkill> {
-  if (!REPO_REGEX.test(githubRepo)) {
+  if (!REPO_REGEX.test(githubRepo) || githubRepo.split('/').some((segment) => segment === '.' || segment === '..')) {
     throw new Error(
       `Invalid GitHub repo: "${githubRepo}". Use owner/repo format (e.g. acme/our-skills).`
     );
@@ -170,7 +184,8 @@ export async function fetchSkillFromGithub(
       `Invalid ref: "${githubRef}". Use a branch or tag name: letters, numbers, ".", "_", "-" and "/", with no "..", leading "/" or "//".`
     );
   }
-  const skillUrl = `https://raw.githubusercontent.com/${githubRepo}/${githubRef}/SKILL.md`;
+  const githubSha = await resolveCommitSha(githubRepo, githubRef);
+  const skillUrl = `https://raw.githubusercontent.com/${githubRepo}/${githubSha}/SKILL.md`;
 
   const skillRes = await safeFetch(skillUrl);
   if (skillRes.status === 404) {
@@ -203,6 +218,12 @@ export async function fetchSkillFromGithub(
   if (!fmDescription) {
     throw new Error(`SKILL.md is missing required field: description (in ${githubRepo}@${githubRef}).`);
   }
+  if (fmName.length > INSTALL_LIMITS.nameChars) {
+    throw new Error(`SKILL.md frontmatter name is ${fmName.length} characters, over the ${INSTALL_LIMITS.nameChars}-character limit (in ${githubRepo}@${githubRef}).`);
+  }
+  if (fmDescription.length > INSTALL_LIMITS.descriptionChars) {
+    throw new Error(`SKILL.md frontmatter description is ${fmDescription.length} characters, over the ${INSTALL_LIMITS.descriptionChars}-character limit (in ${githubRepo}@${githubRef}).`);
+  }
   if (!SKILL_NAME_REGEX.test(fmName)) {
     throw new Error(
       `SKILL.md frontmatter name "${fmName}" is invalid. Skill names may only contain letters, numbers, hyphens, and underscores (in ${githubRepo}@${githubRef}).`
@@ -210,7 +231,7 @@ export async function fetchSkillFromGithub(
   }
 
   const artemis = readArtemisContract(parsed.data as Record<string, unknown>, `${githubRepo}@${githubRef}`);
-  const references = await fetchReferences(githubRepo, githubRef);
+  const references = await fetchReferences(githubRepo, githubSha, githubRef);
 
   return {
     // Lowercased: the MCP looks names up lowercased, so an uppercase name
@@ -221,14 +242,35 @@ export async function fetchSkillFromGithub(
     references,
     githubRef,
     artemis,
+    githubSha,
   };
+}
+
+const COMMIT_SHA = /^[0-9a-f]{40}$/;
+
+/** The commit a branch, tag or sha names, as GitHub resolves it. */
+async function resolveCommitSha(githubRepo: string, ref: string): Promise<string> {
+  const url = `https://api.github.com/repos/${githubRepo}/commits/${ref}`;
+  const res = await safeFetch(url, { headers: { Accept: 'application/vnd.github.sha' } });
+  if (res.status === 404 || res.status === 422) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new Error(`No commit for ref "${ref}" in ${githubRepo}.`);
+  }
+  if (res.status === 403 && res.headers.get('X-RateLimit-Remaining') === '0') {
+    throw new Error('GitHub API rate limit reached. Try again later.');
+  }
+  if (!res.ok) throw new Error(`Resolving ${githubRepo}@${ref} failed (${res.status}).`);
+  const sha = (await readCapped(res, url, 'the commit sha', 200)).trim();
+  if (!COMMIT_SHA.test(sha)) throw new Error(`GitHub answered ${githubRepo}@${ref} with something that is not a commit sha.`);
+  return sha;
 }
 
 async function fetchReferences(
   githubRepo: string,
+  sha: string,
   ref: string
 ): Promise<Array<{ path: string; content: string }>> {
-  const treeUrl = `https://api.github.com/repos/${githubRepo}/git/trees/${ref}?recursive=1`;
+  const treeUrl = `https://api.github.com/repos/${githubRepo}/git/trees/${sha}?recursive=1`;
 
   const treeRes = await safeFetch(treeUrl, { headers: { Accept: 'application/vnd.github.v3+json' } });
 
@@ -240,12 +282,15 @@ async function fetchReferences(
     throw new Error(`GitHub tree fetch failed (${treeRes.status}) for ${githubRepo}@${ref}.`);
   }
 
-  let data: { tree?: Array<{ path: string; type: string }> };
+  let data: { tree?: Array<{ path: string; type: string }>; truncated?: boolean };
+  const treeText = await readCapped(treeRes, treeUrl, `The tree listing of ${githubRepo}@${ref}`, INSTALL_LIMITS.treeBytes);
   try {
-    data = (await treeRes.json()) as typeof data;
-  } catch (err) {
-    if (isTimeout(err)) throw timeoutError(treeUrl);
-    throw err;
+    data = JSON.parse(treeText) as typeof data;
+  } catch {
+    throw new Error(`GitHub tree listing for ${githubRepo}@${ref} is not JSON.`);
+  }
+  if (data.truncated === true) {
+    throw new Error(`GitHub's tree listing of ${githubRepo}@${ref} is truncated, so some reference files would be missed. Install a smaller repository.`);
   }
   const refEntries = (data.tree ?? []).filter(
     (entry) =>
@@ -262,7 +307,7 @@ async function fetchReferences(
 
   let total = 0;
   return mapBounded(refEntries, INSTALL_LIMITS.fetchConcurrency, async (entry) => {
-    const url = `https://raw.githubusercontent.com/${githubRepo}/${ref}/${entry.path}`;
+    const url = `https://raw.githubusercontent.com/${githubRepo}/${sha}/${entry.path}`;
     const res = await safeFetch(url);
     if (!res.ok) {
       throw new Error(`Reference fetch failed (${res.status}) for ${entry.path}.`);

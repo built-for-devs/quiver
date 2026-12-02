@@ -23,12 +23,20 @@ interface FetchCall {
   init?: RequestInit;
 }
 
-function installFetchMock(handler: (call: FetchCall) => Response | Promise<Response>) {
+const SHA = '0123456789abcdef0123456789abcdef01234567';
+
+/**
+ * Every install first resolves the ref to a commit sha
+ * (api.github.com/repos/<repo>/commits/<ref>); unless a test handles that
+ * call itself, it answers SHA.
+ */
+function installFetchMock(handler: (call: FetchCall) => Response | Promise<Response>, options: { resolveSha?: boolean } = {}) {
   const calls: FetchCall[] = [];
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
     const call = { url, init };
     calls.push(call);
+    if ((options.resolveSha ?? true) && /api\.github\.com\/repos\/[^/]+\/[^/]+\/commits\//.test(url)) return new Response(SHA, { status: 200 });
     return handler(call);
   }));
   return calls;
@@ -63,20 +71,20 @@ describe('fetchSkillFromGithub', () => {
     expect(result.githubRef).toBe('main');
   });
 
-  it('uses main as default ref and embeds it in the URL', async () => {
+  it('uses main as the default ref, resolves it to a commit sha first, and fetches by that sha', async () => {
     const calls = installFetchMock(() => new Response(FRONTMATTER_OK, { status: 200 }));
-    await fetchSkillFromGithub('tessak22/devrel-growth-advisor').catch(() => {
-      // tree call may fail; we only care about the SKILL.md URL here
-    });
-    expect(calls[0].url).toBe(
-      'https://raw.githubusercontent.com/tessak22/devrel-growth-advisor/main/SKILL.md'
-    );
+    const result = await fetchSkillFromGithub('tessak22/devrel-growth-advisor').catch(() => null);
+    expect(calls[0].url).toBe('https://api.github.com/repos/tessak22/devrel-growth-advisor/commits/main');
+    expect(new Headers(calls[0].init?.headers).get('accept')).toBe('application/vnd.github.sha');
+    expect(calls[1].url).toBe(`https://raw.githubusercontent.com/tessak22/devrel-growth-advisor/${SHA}/SKILL.md`);
+    if (result) expect(result).toMatchObject({ githubRef: 'main', githubSha: SHA });
   });
 
-  it('honours an explicit ref', async () => {
+  it('honours an explicit ref, and fetches the commit it names', async () => {
     const calls = installFetchMock(() => new Response(FRONTMATTER_OK, { status: 200 }));
     await fetchSkillFromGithub('tessak22/devrel-growth-advisor', 'v1.0.0').catch(() => {});
-    expect(calls[0].url).toContain('/v1.0.0/SKILL.md');
+    expect(calls[0].url).toContain('/commits/v1.0.0');
+    expect(calls[1].url).toContain(`/${SHA}/SKILL.md`);
   });
 
   it('collects all references/*.md files', async () => {
@@ -386,7 +394,7 @@ describe('reading bodies: declared size, streamed cap and timeout', () => {
     for (const name of ['TimeoutError', 'AbortError'] as const) {
       installFetchMock(() => new Response(stalls(name), { status: 200 }));
       await expect(fetchSkillFromGithub('acme/x')).rejects.toThrow(
-        /^GitHub fetch timed out after 15s: https:\/\/raw\.githubusercontent\.com\/acme\/x\/main\/SKILL\.md\.$/
+        new RegExp(`^GitHub fetch timed out after 15s: https://raw\\.githubusercontent\\.com/acme/x/${SHA}/SKILL\\.md\\.$`)
       );
     }
     installFetchMock((call) => {
@@ -404,7 +412,7 @@ describe('reading bodies: declared size, streamed cap and timeout', () => {
       if (call.url.includes('api.github.com/repos/')) return new Response(stalls('TimeoutError'), { status: 200 });
       return new Response(FRONTMATTER_OK, { status: 200 });
     });
-    await expect(fetchSkillFromGithub('acme/x')).rejects.toThrow(/^GitHub fetch timed out after 15s: https:\/\/api\.github\.com\/repos\/acme\/x\/git\/trees\/main\?recursive=1\.$/);
+    await expect(fetchSkillFromGithub('acme/x')).rejects.toThrow(new RegExp(`^GitHub fetch timed out after 15s: https://api\\.github\\.com/repos/acme/x/git/trees/${SHA}\\?recursive=1\\.$`));
   });
 
   it('cancels the body reader when a read fails, and releases nothing it read whole', async () => {
@@ -431,3 +439,54 @@ describe('reading bodies: declared size, streamed cap and timeout', () => {
     await expect(fetchSkillFromGithub('acme/x')).rejects.toThrow(/^GitHub fetch failed while reading .*SKILL\.md: terminated$/);
   });
 });
+
+describe('review fixes: pinning and limits', () => {
+  const tree = (body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status: 200, headers });
+
+  it('fetches every file at the resolved sha, never the moving ref', async () => {
+    const calls = installFetchMock((call) => {
+      if (call.url.includes('/git/trees/')) return tree({ tree: [{ path: 'references/a.md', type: 'blob' }] });
+      return new Response(call.url.endsWith('SKILL.md') ? FRONTMATTER_OK : '# A', { status: 200 });
+    });
+    const result = await fetchSkillFromGithub('acme/kit', 'main');
+    expect(result.githubSha).toBe(SHA);
+    for (const call of calls.slice(1)) {
+      expect(call.url).toContain(SHA);
+      expect(call.url).not.toMatch(/\/main\//);
+    }
+  });
+
+  it('refuses a ref that does not resolve to a commit', async () => {
+    installFetchMock((call) => (call.url.includes('/commits/') ? new Response('Not Found', { status: 404 }) : new Response(FRONTMATTER_OK)), { resolveSha: false });
+    await expect(fetchSkillFromGithub('acme/kit', 'nope')).rejects.toThrow(/No commit for ref "nope"/);
+    installFetchMock((call) => (call.url.includes('/commits/') ? new Response('<html>', { status: 200 }) : new Response(FRONTMATTER_OK)), { resolveSha: false });
+    await expect(fetchSkillFromGithub('acme/kit', 'main')).rejects.toThrow(/not a commit sha/);
+  });
+
+  it('refuses a repo with "." or ".." as a segment', async () => {
+    for (const repo of ['./kit', '../kit', 'acme/..', 'acme/.']) {
+      await expect(fetchSkillFromGithub(repo)).rejects.toThrow(/Invalid GitHub repo/);
+    }
+  });
+
+  it('refuses a name over 64 characters and a description over 500', async () => {
+    const md = (name: string, description: string) => `---\nname: ${name}\ndescription: ${description}\n---\n# X\n`;
+    installFetchMock((call) => (call.url.includes('/git/trees/') ? tree({ tree: [] }) : new Response(md('n'.repeat(65), 'ok'))));
+    await expect(fetchSkillFromGithub('acme/kit')).rejects.toThrow(/name is 65 characters, over the 64/);
+    installFetchMock((call) => (call.url.includes('/git/trees/') ? tree({ tree: [] }) : new Response(md('kit', 'd'.repeat(501)))));
+    await expect(fetchSkillFromGithub('acme/kit')).rejects.toThrow(/description is 501 characters, over the 500/);
+  });
+
+  it('refuses a truncated tree listing', async () => {
+    installFetchMock((call) => (call.url.includes('/git/trees/') ? tree({ tree: [], truncated: true }) : new Response(FRONTMATTER_OK)));
+    await expect(fetchSkillFromGithub('acme/kit')).rejects.toThrow(/tree listing of .* is truncated/);
+  });
+
+  it('refuses a tree listing over its byte cap before reading it', async () => {
+    installFetchMock((call) =>
+      call.url.includes('/git/trees/') ? tree({ tree: [] }, { 'content-length': String(INSTALL_LIMITS.treeBytes + 1) }) : new Response(FRONTMATTER_OK)
+    );
+    await expect(fetchSkillFromGithub('acme/kit')).rejects.toThrow(/tree listing of .* is .* bytes, over the/);
+  });
+});
+

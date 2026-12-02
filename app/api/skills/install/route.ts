@@ -75,6 +75,7 @@ export async function POST(request: Request) {
       source: 'github',
       githubRepo,
       githubRef: fetched.githubRef,
+      githubSha: fetched.githubSha,
       name: fetched.name,
       description: fetched.description,
       skillContent: fetched.skillContent,

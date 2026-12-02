@@ -43,14 +43,17 @@ export async function PATCH(_request: Request, { params }: RouteContext) {
   }
 
   let updated;
+  let sha: string;
   try {
     const fetched = await fetchSkillFromGithub(existing.githubRepo, existing.githubRef ?? undefined);
+    sha = fetched.githubSha;
     // The stored name is kept: sessions and MCP look installed skills up by
     // it, and a refresh must not rename one (the fetcher lowercases names).
     updated = await updateInstalledSkill(existing.id, {
       description: fetched.description,
       skillContent: fetched.skillContent,
       references: fetched.references,
+      githubSha: fetched.githubSha,
       lastFetchedAt: new Date(),
       fetchError: null,
     });
@@ -68,8 +71,14 @@ export async function PATCH(_request: Request, { params }: RouteContext) {
   // built-in loads instead of this one.
   const catalog = getCatalog();
   const warning = shippedNameError(existing.name, catalog, 'stored');
+  // The commit the skill was pinned to before and after, so a refresh that
+  // pulled in new content is visible.
+  const previousSha = existing.githubSha ?? null;
   return NextResponse.json({
     skill: { ...updated, shadowed: isShadowed(existing.name.toLowerCase(), catalog) },
+    previous_sha: previousSha,
+    sha,
+    changed: previousSha !== sha,
     ...(warning ? { warning } : {}),
   });
 }

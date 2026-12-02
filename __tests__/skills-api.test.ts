@@ -164,6 +164,7 @@ describe('POST /api/skills/install', () => {
       skillContent: '# body',
       references: [],
       githubRef: 'main',
+      githubSha: 'f'.repeat(40),
     });
     vi.mocked(createInstalledSkill).mockResolvedValue({ id: 'new', name: 'foo' } as never);
     const res = await installPOST(
@@ -176,10 +177,21 @@ describe('POST /api/skills/install', () => {
       expect.objectContaining({
         githubRepo: 'a/b',
         githubRef: 'main',
+        githubSha: 'f'.repeat(40),
         name: 'foo',
         installedBy: 'admin-1',
       })
     );
+  });
+
+  it('refuses to install a skill named conventions or starting with an underscore', async () => {
+    for (const name of ['conventions', 'Conventions', '_template']) {
+      mockedFetch.mockResolvedValue({ name, description: 'd', skillContent: '# x', references: [], githubRef: 'main', githubSha: 'f'.repeat(40) } as never);
+      const res = await installPOST(makeJsonRequest('http://localhost/api/skills/install', { githubRepo: 'acme/x' }));
+      expect(res.status, name).toBe(409);
+      expect((await res.json()).error).toMatch(/reserved/);
+    }
+    expect(createInstalledSkill).not.toHaveBeenCalled();
   });
 
   it('refuses to install a skill whose name a shipped skill or adapter has, before writing', async () => {
@@ -265,6 +277,16 @@ describe('PATCH /api/skills/[id]', () => {
         fetchError: null,
       })
     );
+  });
+
+  it('stores the new commit sha on refresh and reports the old and new sha', async () => {
+    mockedPrismaSkill.findUnique.mockResolvedValue({ id: 'abc', name: 'kit', githubRepo: 'a/b', githubRef: 'main', githubSha: 'a'.repeat(40) });
+    mockedFetch.mockResolvedValue({ name: 'kit', description: 'd', skillContent: '# b', references: [], githubRef: 'main', githubSha: 'b'.repeat(40) });
+    mockedUpdate.mockResolvedValue({ id: 'abc', name: 'kit', githubSha: 'b'.repeat(40) } as never);
+    const res = await updatePATCH(new Request('http://localhost/api/skills/abc', { method: 'PATCH' }), { params: { id: 'abc' } });
+    const body = await res.json();
+    expect(mockedUpdate.mock.calls[0][1]).toMatchObject({ githubSha: 'b'.repeat(40) });
+    expect(body).toMatchObject({ previous_sha: 'a'.repeat(40), sha: 'b'.repeat(40), changed: true });
   });
 
   it('flags a stored skill whose name a shipped skill has when it is refreshed', async () => {

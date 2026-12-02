@@ -37,6 +37,7 @@ export type InstalledSkillSummary = Pick<
   | 'description'
   | 'githubRepo'
   | 'githubRef'
+  | 'githubSha'
   | 'isEnabled'
   | 'installedAt'
   | 'lastFetchedAt'
@@ -49,6 +50,7 @@ const SUMMARY_SELECT = {
   description: true,
   githubRepo: true,
   githubRef: true,
+  githubSha: true,
   isEnabled: true,
   installedAt: true,
   lastFetchedAt: true,
@@ -135,6 +137,8 @@ export interface CreateInstalledSkillInput {
   source: 'github';
   githubRepo: string;
   githubRef: string;
+  /** The commit the ref resolved to when the files were fetched. */
+  githubSha: string;
   name: string;
   description: string;
   skillContent: string;

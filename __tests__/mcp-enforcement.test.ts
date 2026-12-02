@@ -678,13 +678,14 @@ describe('score lines for an installed skill', () => {
 
     const between = JSON.parse((await save({ value: 60, max: 100 })).text);
     expect(between.score_route).toMatchObject({ outcome: 'between', rubric: 'installed', decision_id: 'dec_1' });
-    expect(h.raiseDecision).toHaveBeenLastCalledWith(expect.objectContaining({ question: expect.stringMatching(/^Ship "Brief" as it is\?/), idempotencyKey: 'score:art_1:between' }), 'mcp');
+    expect(h.raiseDecision).toHaveBeenLastCalledWith(expect.objectContaining({ question: expect.stringMatching(/^Ship "Brief" as it is\?/), idempotencyKey: 'score:art_1:between' }), 'mcp', { serverKey: true });
 
     await save({ value: 30, max: 100 });
     expect(h.createArtifact).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'draft' }));
     expect(h.raiseDecision).toHaveBeenLastCalledWith(
       expect.objectContaining({ idempotencyKey: 'score:art_1:below_low', action: { skill: 'brief-writer', params: { step: 'redraft', artifact_id: 'art_1' } } }),
-      'mcp'
+      'mcp',
+      { serverKey: true }
     );
   });
 
