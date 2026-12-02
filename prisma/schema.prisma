@@ -97,6 +97,8 @@ model Artifact {
   version          Int      @default(1)
   parentArtifactId String?
   tags             String[]
+  /// The latest rubric score: { value, max, rubric_output_type, reason, sure_no_hits, scoredAt, scoredBy }.
+  score            Json?
   createdBy        String
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt

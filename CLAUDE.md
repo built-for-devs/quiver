@@ -128,6 +128,12 @@ Do not pause for: UI components, API routes, lib utilities, types, bug fixes, de
 - MCP proposal approval path (`action_proposal`) can also apply approved updates through `applyContextUpdates()`.
 - MCP writes identify actor as `recordedBy: 'mcp'` where applicable (for example context proposal logs and direct context update actions).
 
+### Rubric and score decisions
+
+- A rubric is an artifact of type `rubric` whose content is the rubric JSON (`lib/artifacts/rubric.ts`). Every artifact write, MCP and REST, goes through `checkArtifactContent()`: a rubric body must parse and is stored normalized; any other type passes through.
+- `get_rubric` selects by output type: the audience-specific rubric, then one with no audience, then any other; the newest wins a tie. Archived rubrics are never selected.
+- A rubric score lives on `Artifact.score` (`lib/artifacts/score.ts`). `update_artifact` with only `score` writes it in place; with new content, the score belongs to the new version.
+
 ### Dark mode decisions
 
 - Tailwind dark mode is class-based (`darkMode: ['class']`).
@@ -137,7 +143,7 @@ Do not pause for: UI components, API routes, lib utilities, types, bug fixes, de
 
 ## MCP server quick reference
 
-- Tool groups registered in both stdio and HTTP MCP servers: context, campaign, artifact, session, performance, workspace, research, content.
+- Tool groups registered in both stdio and HTTP MCP servers: context, campaign, artifact, session, performance, workspace, research, content, rubric. Both servers register them through `registerAllTools` in `mcp/lib/register-tools.ts`; add a new group there, not in either entrypoint.
 - Stdio entrypoint: `mcp/index.ts`.
 - HTTP entrypoint: `app/api/mcp/route.ts`.
 - Build command for stdio server artifact: `cd mcp && npm install && npx prisma generate && npm run build`.

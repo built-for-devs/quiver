@@ -1,14 +1,18 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import {
   getArtifact,
   getArtifacts,
   createArtifact,
   createArtifactVersion,
+  updateArtifact,
   transitionArtifactStatus,
   deleteArtifact,
 } from '@/lib/db/artifacts';
+import { checkArtifactContent } from '@/lib/artifacts/rubric';
+import { artifactScoreSchema, toStoredScore } from '@/lib/artifacts/score';
 import { text, error } from '../lib/response.js';
 import { resolveCampaignId } from '../lib/resolvers.js';
 
@@ -141,9 +145,9 @@ export function registerArtifactTools(server: McpServer) {
           'copywriting', 'email_sequence', 'cold_email', 'social_content',
           'launch_strategy', 'content_strategy', 'positioning', 'messaging',
           'ad_creative', 'competitor_analysis', 'seo', 'cro', 'ab_test',
-          'landing_page', 'one_pager', 'other',
+          'landing_page', 'one_pager', 'rubric', 'other',
         ])
-        .describe('Artifact type'),
+        .describe('Artifact type. A rubric\'s content is the rubric JSON (see get_rubric).'),
       content: z.string().describe('Artifact content (markdown)'),
       campaign_id: z.string().optional().describe('Campaign ID'),
       campaign_name: z
@@ -169,6 +173,11 @@ export function registerArtifactTools(server: McpServer) {
             limit: 50000,
           }));
         }
+
+        // A rubric's body must be a valid rubric, stored normalized.
+        const checked = checkArtifactContent(type, content);
+        if (!checked.ok) return error(checked.message);
+        content = checked.content;
 
         // 60s dedupe guard — if a matching MCP artifact was just created, return it
         // instead of inserting a duplicate (handles Claude Desktop retries).
@@ -212,25 +221,61 @@ export function registerArtifactTools(server: McpServer) {
   // -----------------------------------------------------------------------
   server.tool(
     'update_artifact',
-    "Update an artifact's content, title, or tags. Creates a new version.",
+    "Update an artifact's content, title, or tags, which creates a new version, or record its rubric score. A score alone is stored on the artifact itself (same ID, no new version); with new content it goes on the new version.",
     {
       artifact_id: z.string().describe('Artifact ID to update'),
       title: z.string().optional().describe('New title'),
       content: z.string().optional().describe('New content'),
       tags: z.array(z.string()).optional().describe('New tags'),
+      score: z
+        .object({
+          value: z.number(),
+          max: z.number(),
+          rubric_output_type: z.string(),
+          reason: z.string().optional(),
+          sure_no_hits: z.array(z.string()).optional(),
+        })
+        .optional()
+        .describe('The rubric score of this artifact: { value, max, rubric_output_type, reason, sure_no_hits[] }. Replaces any earlier score.'),
     },
-    async ({ artifact_id, title, content, tags }) => {
+    async ({ artifact_id, title, content, tags, score }) => {
       try {
         const existing = await getArtifact(artifact_id);
         if (!existing) {
           return error(`No artifact found with ID '${artifact_id}'.`);
         }
 
+        let storedScore: Prisma.InputJsonValue | undefined;
+        if (score !== undefined) {
+          const parsedScore = artifactScoreSchema.safeParse(score);
+          if (!parsedScore.success) {
+            return error(`Invalid score: ${parsedScore.error.issues.map((i) => i.message).join('; ')}`);
+          }
+          storedScore = toStoredScore(parsedScore.data, 'mcp') as unknown as Prisma.InputJsonValue;
+        }
+
+        // A rubric's body must stay a valid rubric (lib/artifacts/rubric.ts).
+        let nextContent = content;
+        if (content !== undefined) {
+          const checked = checkArtifactContent(existing.type, content);
+          if (!checked.ok) return error(checked.message);
+          nextContent = checked.content;
+        }
+
+        // A score on its own is about this artifact as it is: store it in
+        // place rather than forking a version that only differs by its score.
+        const edits = title !== undefined || content !== undefined || tags !== undefined;
+        if (!edits && storedScore !== undefined) {
+          await updateArtifact(artifact_id, { score: storedScore });
+          return text(JSON.stringify(await getArtifact(artifact_id), null, 2));
+        }
+
         const newVersion = await createArtifactVersion(artifact_id, {
           title: title ?? existing.title,
-          content: content ?? existing.content,
+          content: nextContent ?? existing.content,
           tags,
           createdBy: 'mcp',
+          ...(storedScore !== undefined ? { score: storedScore } : {}),
         });
 
         const result = await getArtifact(newVersion.id);

@@ -62,6 +62,7 @@ const ARTIFACT_TYPE_OPTIONS: { value: ArtifactType; label: string }[] = [
   { value: 'ab_test', label: 'A/B Test' },
   { value: 'landing_page', label: 'Landing Page' },
   { value: 'one_pager', label: 'One Pager' },
+  { value: 'rubric', label: 'Rubric (JSON)' },
   { value: 'other', label: 'Other' },
 ];
 

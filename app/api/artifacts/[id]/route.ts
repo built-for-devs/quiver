@@ -4,6 +4,7 @@ import { getArtifact, updateArtifact, deleteArtifact } from '@/lib/db/artifacts'
 import { prisma } from '@/lib/db';
 import { parseJsonBody, safeErrorMessage } from '@/lib/utils';
 import { ARTIFACT_TYPES } from '@/types';
+import { checkArtifactContent } from '@/lib/artifacts/rubric';
 // Status changes must go through /api/artifacts/[id]/status
 // Archive (grooming) is handled here via { archive: true } — bypasses state machine
 // Hard delete is handled via DELETE
@@ -101,6 +102,18 @@ export async function PATCH(
         return NextResponse.json({ error: 'Invalid artifact type' }, { status: 400 });
       }
       updateData.type = trimmedType;
+    }
+
+    // A rubric's body must stay a valid rubric, and an artifact can only
+    // become a rubric when its body is one (lib/artifacts/rubric.ts).
+    if (updateData.content !== undefined || updateData.type !== undefined) {
+      const checked = checkArtifactContent(updateData.type ?? existing.type, updateData.content ?? existing.content);
+      if (!checked.ok) {
+        return NextResponse.json({ error: checked.message }, { status: 400 });
+      }
+      if (updateData.content !== undefined || checked.content !== existing.content) {
+        updateData.content = checked.content;
+      }
     }
 
     if (typeof body.campaignId === 'string' && (body.campaignId as string).trim()) {

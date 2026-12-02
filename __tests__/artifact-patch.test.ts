@@ -111,7 +111,9 @@ describe('PATCH /api/artifacts/[id] — type validation', () => {
   });
 
   it('accepts every valid ArtifactType value', async () => {
-    for (const validType of ARTIFACT_TYPES) {
+    // A switch to `rubric` also needs a body that is a rubric; that rule has
+    // its own tests in __tests__/rubric.test.ts.
+    for (const validType of ARTIFACT_TYPES.filter((t) => t !== 'rubric')) {
       vi.clearAllMocks();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       mockGetArtifact.mockResolvedValue(STUB_ARTIFACT as any);
@@ -129,8 +131,8 @@ describe('PATCH /api/artifacts/[id] — type validation', () => {
     }
   });
 
-  it('ARTIFACT_TYPES covers all 16 supported types', () => {
-    expect(ARTIFACT_TYPES).toHaveLength(16);
+  it('ARTIFACT_TYPES covers all 17 supported types', () => {
+    expect(ARTIFACT_TYPES).toHaveLength(17);
   });
 });
 

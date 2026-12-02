@@ -4,6 +4,7 @@ import { createArtifact, getArtifacts } from '@/lib/db/artifacts';
 import { getDefaultCampaign } from '@/lib/db/campaigns';
 import { getActiveContext } from '@/lib/db/context';
 import { parseJsonBody, safeErrorMessage } from '@/lib/utils';
+import { checkArtifactContent } from '@/lib/artifacts/rubric';
 
 export async function POST(request: Request) {
   const auth = await requireRole('member');
@@ -20,6 +21,12 @@ export async function POST(request: Request) {
       { error: 'Title, type, and content are required' },
       { status: 400 }
     );
+  }
+
+  // A rubric's body must be a valid rubric, stored normalized (lib/artifacts/rubric.ts).
+  const checked = checkArtifactContent(String(body.type), String(body.content));
+  if (!checked.ok) {
+    return NextResponse.json({ error: checked.message }, { status: 400 });
   }
 
   try {
@@ -43,7 +50,7 @@ export async function POST(request: Request) {
     const artifact = await createArtifact({
       title: body.title as string,
       type: body.type as string,
-      content: body.content as string,
+      content: checked.content,
       skillUsed: body.skillUsed as string | undefined,
       campaignId,
       sessionId: body.sessionId as string | undefined,
