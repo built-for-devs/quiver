@@ -247,6 +247,31 @@ describe('the server wrapper and the tools', () => {
     await expect(seen.resource!(new URL('artemis://x'), {})).rejects.toThrow(/calls_per_user_per_minute|tool calls a minute/);
   });
 
+  it('applies the same doors to registerTool, registerPrompt and registerResource', async () => {
+    h.settings = { doorLimits: { calls_per_user_per_minute: 1 } };
+    type Fn = (...a: unknown[]) => Promise<unknown>;
+    const seen: Record<string, Fn> = {};
+    const s = Object.fromEntries(
+      ['tool', 'prompt', 'resource', 'registerTool', 'registerPrompt', 'registerResource'].map((m) => [m, (...a: unknown[]) => { seen[m] = a[a.length - 1] as Fn; }])
+    ) as Record<string, (...a: unknown[]) => unknown>;
+    enforceDoorLimits(s as unknown as McpServer, 'key:full');
+    s.registerTool('get_thing', {}, async () => ({ content: [{ type: 'text', text: 'ok' }] }));
+    s.registerPrompt('brief', {}, async () => ({ messages: [] }));
+    s.registerResource('files', 'artemis://x', {}, async () => ({ contents: [] }));
+    expect(await seen.registerTool({})).toEqual({ content: [{ type: 'text', text: 'ok' }] });
+    expect(JSON.parse(((await seen.registerTool({})) as { content: { text: string }[] }).content[0].text)).toMatchObject({ refused: 'calls_per_user_per_minute' });
+    await expect(seen.registerPrompt({})).rejects.toThrow(/calls_per_user_per_minute/);
+    await expect(seen.registerResource(new URL('artemis://x'), {})).rejects.toThrow(/calls_per_user_per_minute/);
+  });
+
+  it('wraps every registration method the MCP SDK server has', async () => {
+    const { DOOR_REGISTRATION_METHODS } = await import('@/lib/mcp/door-limits');
+    const actual = await vi.importActual<typeof import('@modelcontextprotocol/sdk/server/mcp.js')>('@modelcontextprotocol/sdk/server/mcp.js');
+    const registrations = Object.getOwnPropertyNames(actual.McpServer.prototype).filter((name) => /^(tool|prompt|resource|register[A-Z]\w*)$/.test(name));
+    expect(registrations.length).toBeGreaterThanOrEqual(6);
+    expect([...DOOR_REGISTRATION_METHODS].sort()).toEqual(registrations.sort());
+  });
+
   it('the tool descriptions say prompts and resources count only toward the per-minute cap', () => {
     const described = new Map<string, string>();
     registerDoorLimitTools({ tool: (name: string, description: string) => described.set(name, description) } as unknown as McpServer);

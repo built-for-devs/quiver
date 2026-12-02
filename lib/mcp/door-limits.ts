@@ -31,7 +31,7 @@
  *   `readDoorLimits`, `readDoorSettingFlags`, `getDoorLimits`,
  *   `getDoorSettings`, `setDoorLimits` (the ONE writer of the key),
  *   `argumentByteLimit`, `cappedOverrides`, `toolDoorKind`, `checkDoor`,
- *   `enforceDoorLimits(server, actor)`.
+ *   `enforceDoorLimits(server, actor)` and `DOOR_REGISTRATION_METHODS`.
  *
  * Edge cases:
  *   - A read tool (get_*, list_*) counts only towards the per-minute cap;
@@ -232,26 +232,39 @@ export async function checkDoor(
 
 type ToolHandler = (...args: unknown[]) => unknown;
 
+/** Every McpServer method that registers a tool, prompt or resource; each one is wrapped. */
+export const DOOR_REGISTRATION_METHODS = ['tool', 'registerTool', 'prompt', 'registerPrompt', 'resource', 'registerResource'] as const;
+
+type RegistrationMethod = (typeof DOOR_REGISTRATION_METHODS)[number];
+
+function registrationKind(method: RegistrationMethod): 'tool' | 'prompt' | 'resource' {
+  if (method === 'tool' || method === 'registerTool') return 'tool';
+  return method === 'prompt' || method === 'registerPrompt' ? 'prompt' : 'resource';
+}
+
 /**
- * Wrap `server.tool`, `server.prompt` and `server.resource` so every handler
+ * Wrap every registration method (DOOR_REGISTRATION_METHODS) so every handler
  * passes the door first. A refused tool call returns the refusal as a tool
  * error; a refused prompt or resource read throws it (they have no error
  * result). Prompts and resources count as reads. `actor` names the key.
  */
 export function enforceDoorLimits(server: McpServer, actor: string): McpServer {
-  const target = server as unknown as Record<'tool' | 'prompt' | 'resource', ToolHandler>;
-  const wrap = (method: 'tool' | 'prompt' | 'resource') => {
+  const target = server as unknown as Record<RegistrationMethod, ToolHandler>;
+  const wrap = (method: RegistrationMethod) => {
+    // A server without the method (a test double) has nothing to wrap.
+    if (typeof target[method] !== 'function') return;
+    const kind = registrationKind(method);
     const register = target[method].bind(server) as ToolHandler;
     target[method] = (...args: unknown[]) => {
-      const name = method === 'tool' ? String(args[0]) : `${method}:${String(args[0])}`;
+      const name = kind === 'tool' ? String(args[0]) : `${kind}:${String(args[0])}`;
       const last = args.length - 1;
       const handler = args[last];
       if (typeof handler === 'function') {
         args[last] = async (...callArgs: unknown[]) => {
           const { limits, flags } = await getDoorSettings();
-          const refusal = await checkDoor({ actor, tool: name, args: method === 'tool' ? callArgs[0] : {} }, limits, flags);
+          const refusal = await checkDoor({ actor, tool: name, args: kind === 'tool' ? callArgs[0] : {} }, limits, flags);
           if (refusal) {
-            if (method === 'tool') return { content: [{ type: 'text' as const, text: JSON.stringify(refusal) }], isError: true };
+            if (kind === 'tool') return { content: [{ type: 'text' as const, text: JSON.stringify(refusal) }], isError: true };
             throw new Error(`${refusal.refused}: ${refusal.message}`);
           }
           return (handler as ToolHandler)(...callArgs);
@@ -260,8 +273,6 @@ export function enforceDoorLimits(server: McpServer, actor: string): McpServer {
       return register(...args);
     };
   };
-  wrap('tool');
-  wrap('prompt');
-  wrap('resource');
+  DOOR_REGISTRATION_METHODS.forEach(wrap);
   return server;
 }
