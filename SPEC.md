@@ -56,7 +56,7 @@ Quiver currently operates as seven connected layers:
 | ORM | Prisma |
 | Auth | Supabase Auth |
 | AI | Anthropic SDK (`claude-sonnet-4-20250514`) |
-| Skills | Markdown files pinned in `/skills` |
+| Skills | The Artemis catalog vendored in `/skills`, pinned in `skills/PINNED_VERSION` |
 | MCP | `mcp/` stdio server + `/api/mcp` Streamable HTTP endpoint |
 | Deployment | Vercel |
 | Language | TypeScript strict mode |
@@ -308,7 +308,7 @@ Supabase-auth-linked member table.
 | Create | Produce marketing assets | Skill mapping by artifact type |
 | Feedback | Synthesize raw notes/metrics | `customer-research` |
 | Analyze | Analyze results and trends | `analytics`, `ab-testing` |
-| Optimize | CRO and iteration work | `cro`, `copy-editing`, `ab-testing`, `signup`, `onboarding` |
+| Optimize | CRO and iteration work | `cro`, `copy-editing`, `ab-testing`, `signup-cro`, `onboarding-cro` |
 
 Prompt assembly order remains:
 1. Role definition
@@ -350,7 +350,7 @@ Prompt assembly order remains:
 ### 4.7 Team and settings
 
 - Team invites and role management
-- Skills pinned-version management
+- The pinned Artemis catalog version and its skills (read-only; the pin moves with `scripts/vendor-artemis.mjs`)
 - Theme toggle (light/dark)
 - Sharing secret and workspace settings
 

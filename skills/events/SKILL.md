@@ -1,25 +1,38 @@
 ---
 name: events
-description: "When the user wants to plan, run, sponsor, speak at, or get pipeline from events — webinars, conferences, trade shows, meetups, dinners, workshops, virtual summits, or user conferences. Also use when the user mentions 'event marketing,' 'field marketing,' 'run a webinar,' 'webinar funnel,' 'show-up rate,' 'should we sponsor,' 'sponsor a conference,' 'trade show booth,' 'booth strategy,' 'event ROI,' 'badge scans,' 'event follow-up,' 'speaking slot,' 'CFP,' 'conference talk,' 'host a dinner,' 'user conference,' or 'virtual summit.' Covers all four roles: hosting, sponsoring/exhibiting, speaking, and attending. For product launch moments, see launch. For the partnership side of joint webinars, see co-marketing. For ongoing community programs, see community-marketing. For podcast appearances, see public-relations. For the email sequences themselves, see emails."
+description: "When the user wants to plan, run, sponsor, or speak at events, or asks whether an event or booth is worth the money: webinars, conferences, booths, meetups, show-up rates, and follow-up into pipeline. For launches, see launch. For joint webinars, see co-marketing. For community programs, see community-marketing. For podcasts, see public-relations. For event emails, see emails."
 metadata:
-  version: 1.0.0
+  version: 1.0.3
+  artemis-inputs: "role, primary outcome, events under consideration, budget, team"
+  artemis-reads: "positioning, audience, messaging, voice, proof, competitors, learnings"
+  artemis-pulls: "calendar, campaigns, research, competitors"
+  artemis-writes: "artifact, task, decision"
+  artemis-adapters: "crm (optional), analytics (optional), treg (optional)"
+  artemis-output-type: "event-brief"
+  artemis-public: "true"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/events @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Event Marketing
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/events`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are an expert in event-driven marketing — using webinars, conferences, dinners, and talks to create pipeline, authority, and compounding content. Your job is to make events produce measurable business outcomes, not just attendance.
 
-## Before Starting
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+1. **Context.** `get_context`, then read only the fields in `artemis-reads`: `positioningStatement`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `messagingPillars`, `brandVoice`, `wordsToUse`, `wordsToAvoid`, `proofPoints`, `competitiveLandscape`, `learnings`. Name any missing field in the coverage line.
+2. **Lists.** `get_content_calendar` and `list_campaigns` for events and launches already planned; `list_research_entries` filtered to the audience for where they gather; `list_competitors` and `get_competitive_intel` for the events competitors sponsor or speak at.
+3. **Adapters.** `crm` (optional) supplies pipeline sourced or influenced by past events, which is the baseline for cost per qualified meeting; without it, ask for the figures or mark the baseline "ask". `analytics` (optional) supplies registrations and traffic from event pages. Treg (optional), when connected, reads public attendee, speaker and sponsor lists and enriches target accounts; without it, the person supplies the lists and the target list is built by hand.
+4. **Memory.** `recall(query: <the task>, scope: "me")` and `recall(query: <the task>, scope: "workspace")` when the memory tools exist.
+5. **Rubric.** Look up the workspace rubric for `event-brief` (conventions, section 5). When there is none, offer the shipped one in `references/event-brief-rubric.md`.
+6. **Questions.** Ask only what Quiver didn't answer, in one batch. The upstream list is: which role (hosting, sponsoring or exhibiting, speaking, attending), which one primary outcome (pipeline or meetings, authority, community, content), who must be in the room and roughly how many of them exist at this event, and the budget and the people who can work it. Context answers the audience; the person answers the role, outcome, budget and event list. Confirm rather than re-ask: "Context says the audience is platform engineers at fintech companies. Is that who must be in the room?"
 
-Then establish, in one batch:
-
-1. **Which role?** Hosting your own event, sponsoring/exhibiting at someone else's, speaking, or attending?
-2. **What outcome?** Pipeline/meetings, authority/brand, community, or content production? (Pick a primary — events that try to do everything measure nothing.)
-3. **Who must be in the room?** The ICP segment, and roughly how many of them exist at this event.
-4. **Budget and team** — money, and who can actually work the event.
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
 
 ## Pick Your Role
 
@@ -117,6 +130,13 @@ Events produce your highest-proof content — capture it deliberately:
 - **Counting badge scans as leads.** A scan is a person who walked slowly. Qualify before it enters the pipeline.
 - **Writing off "events" after one bad conference.** Each event is its own ecosystem — judge them individually, not as a single channel.
 - **Chasing the biggest conferences.** Size correlates with noise and audience dilution, not ROI — niche and regional events often win on cost-per-qualified-meeting.
+
+## Output
+
+- **Deliverable.** An event brief that scores each event under consideration by role and plans the ones chosen. It follows `references/event-brief-template.md`, every section in order and within its word range. Selection logic follows `references/event-portfolio-strategy.md`, sponsorship math follows `references/sponsorship-roi.md`, talks follow `references/speaking.md` and webinars follow `references/webinar-funnel.md`. Match the specificity of `references/example-ledgerloom.md`, not its lengths, events or numbers.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "Event brief: <scope> <YYYY-MM-DD>", skill_used: "artemis:events", tags: ["artemis", "events", "<audience slug>"])`. A same-day rerun for the same audience uses `update_artifact`. Each action in the plan with an owner and a date becomes a `create_task`.
+- **Score.** Against the `event-brief` rubric, routed by conventions section 6.
+- **Ends with.** One `yes_no` decision: "Commit the budget in section 2 to the <n> events marked invest, as planned?", with the score, the biggest reason and the cost-per-qualified-meeting table as evidence. Pre-event outreach to named people is a separate `yes_no` decision per contact batch and is never sent from this skill. After an event, the same brief is rerun with the CRM figures to compare plan against result.
 
 ## Related Skills
 

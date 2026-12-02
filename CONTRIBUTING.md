@@ -32,16 +32,18 @@ Branch from `main`. Keep branches short-lived.
 
 ---
 
-## Adding a New Marketing Skill
+## Skills
 
-Skills live in the `/skills` directory and come from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills). To add a new skill to Quiver:
+The `/skills` directory is the [Artemis catalog](https://github.com/built-for-devs/artemis), vendored at one commit recorded in `skills/PINNED_VERSION`. Never edit a file under `/skills` by hand. A new skill, or a change to one, is a pull request to the artemis repository, followed by a new pin here:
 
-1. Add the skill directory to `/skills/[skill-name]/SKILL.md`
-2. Register it in `lib/ai/skills.ts`:
-   - Add it to the `MODE_SKILLS` map (for a session mode), or
-   - Add it to the `ARTIFACT_TYPE_SKILLS` map (for a specific artifact type in create mode)
-3. Add a test case in `__tests__/skills.test.ts` to verify the skill loads correctly
-4. Update `PINNED_VERSION` if you pulled from the upstream repo
+```bash
+node scripts/vendor-artemis.mjs <sha>
+npx vitest run __tests__/skills.test.ts __tests__/skills-sources.test.ts
+```
+
+The script refuses a commit that has no approved release record in the artemis repository. The script prints which skill names left and arrived. If a name that `lib/ai/skills.ts` maps has left, the tests fail; update the map in the same pull request and say so in its description. Changing the map is an approval gate.
+
+A team can also install its own skill from a public GitHub repository in Settings, Skills.
 
 ---
 

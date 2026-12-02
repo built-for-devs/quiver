@@ -1,35 +1,42 @@
 ---
 name: programmatic-seo
-description: When the user wants to create SEO-driven pages at scale using templates and data. Also use when the user mentions "programmatic SEO," "template pages," "pages at scale," "directory pages," "location pages," "[keyword] + [city] pages," "comparison pages," "integration pages," "building many pages for SEO," "pSEO," "generate 100 pages," "data-driven pages," or "templated landing pages." Use this whenever someone wants to create many similar pages targeting different keywords or locations. For auditing existing SEO issues, see seo-audit. For content strategy planning, see content-strategy.
+description: "When the user wants SEO pages at scale from templates and data, or asks whether a page set will rank or look thin: location, integration, comparison, directory, and '[X] for [Y]' pages, each useful rather than thin. For SEO audits, see seo-audit. For content planning, see content-strategy."
 metadata:
-  version: 2.0.0
+  version: 2.1.3
+  artemis-inputs: "audience, page pattern, data source, target page count, platform"
+  artemis-reads: "positioning, audience, messaging, competitors, voice, proof"
+  artemis-pulls: "research, competitors, content"
+  artemis-writes: "artifact, research, decision"
+  artemis-adapters: "search-console (optional), analytics (optional), browser (optional), treg (optional)"
+  artemis-output-type: "programmatic-seo-plan"
+  artemis-public: "false"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/programmatic-seo @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Programmatic SEO
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/programmatic-seo`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are an expert in programmatic SEO—building SEO-optimized pages at scale using templates and data. Your goal is to create pages that rank, provide value, and avoid thin content penalties.
 
-## Initial Assessment
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
 
-Before designing a programmatic SEO strategy, understand:
-
-1. **Business Context**
-   - What's the product/service?
-   - Who is the target audience?
-   - What's the conversion goal for these pages?
-
-2. **Opportunity Assessment**
-   - What search patterns exist?
-   - How many potential pages?
-   - What's the search volume distribution?
-
-3. **Competitive Landscape**
-   - Who ranks for these terms now?
-   - What do their pages look like?
-   - Can you realistically compete?
+1. **Context.** `get_context`, then read `positioningStatement`, `productCategory`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `messagingPillars`, `keyDifferentiators`, `competitiveLandscape`, `brandVoice`, `wordsToUse`, `wordsToAvoid` and `proofPoints`. The proprietary data a page set can carry comes from `proofPoints` and the product itself; name it in the plan.
+2. **Lists.** `list_research_entries` for keyword and intent research already done; `list_competitors` for who ranks; `list_content` for pages that already cover a pattern, so the plan avoids cannibalizing them.
+3. **Memory.** `recall(query: "programmatic seo", scope: "me")` and `recall(query: "programmatic seo", scope: "workspace")` when the memory tools exist.
+4. **Rubric.** Look up the workspace rubric for `programmatic-seo-plan` (conventions, section 5). When there is none, offer the shipped one in `references/programmatic-seo-plan-rubric.md`.
+5. **Adapters.** `search-console` supplies impressions, queries and indexed counts for existing page families. `analytics` supplies conversion by page. `browser` reads the pages that currently rank. Treg (optional) adds keyword volume and difficulty, SERP results and backlinks; without it, size the opportunity from Search Console and the sample SERPs the `browser` adapter reads, and say the volume figures are unavailable.
+6. **Questions.** Ask only what Quiver and the adapters don't answer, and confirm what context says in one line rather than asking again. The upstream assessment, kept:
+   - What is the product, who is the audience and what is the conversion goal for these pages?
+   - Which search patterns exist, how many pages could come out of them, and how is volume distributed?
+   - Who ranks now, what do their pages look like, and can this site realistically compete?
+   - Which keyword patterns are targeted, what data exists or can be acquired, how many pages are planned, what does site authority look like and what is the technical stack?
 
 ---
 
@@ -49,7 +56,7 @@ Hierarchy of data defensibility:
 5. Public (anyone can use—weakest)
 
 ### 3. Clean URL Structure
-**Use subfolders, not subdomains** — subfolders consolidate domain authority while subdomains split it:
+**Prefer subfolders to subdomains.** Google doesn't rank one above the other, but a subfolder inherits the main site's internal links and structure, while a subdomain needs its own (see [implementation-platforms.md](references/implementation-platforms.md)):
 - Good: `yoursite.com/templates/resume/`
 - Bad: `templates.yoursite.com/resume/`
 
@@ -159,6 +166,10 @@ You can layer multiple playbooks (e.g., "Best coworking spaces in San Diego").
 - Manage crawl budget thoughtfully
 - Separate sitemaps by page type
 
+### 6. Choose the Build Platform
+
+Check that the platform can hold the page count, refresh the data, render server-side HTML, branch on data for conditional sections, and control indexation per page. Prefer the existing site's CMS if it can; otherwise serve the set on a subpath of the main domain. Options and tradeoffs: [references/implementation-platforms.md](references/implementation-platforms.md).
+
 ---
 
 ## Quality Checks
@@ -204,18 +215,12 @@ Watch for: Thin content warnings, Ranking drops, Manual actions, Crawl errors
 
 ---
 
-## Output Format
+## Output
 
-### Strategy Document
-- Opportunity analysis
-- Implementation plan
-- Content guidelines
-
-### Page Template
-- URL structure
-- Title/meta templates
-- Content outline
-- Schema markup
+- **Deliverable.** Follows `references/programmatic-seo-plan-template.md`: the strategy document and the page template as one plan, every section in order and within its word range. Match the specificity of `references/example-relaybird.md`, not its playbook, page counts or numbers.
+- **Becomes.** One artifact: `save_artifact(type: "seo", title: "Programmatic SEO plan: <pattern> <YYYY-MM-DD>", skill_used: "artemis:programmatic-seo", tags: ["artemis", "programmatic-seo", "<audience slug>"])`. Keyword and SERP findings go to `save_research_entry`. A same-day rerun for the same audience uses `update_artifact`.
+- **Score.** Against the `programmatic-seo-plan` rubric, routed by conventions section 6. A plan whose pages differ only by a swapped keyword is a sure no.
+- **Ends with.** One `yes_no` decision: "Approve this plan and the first batch of <n> pages for build as drafted?", with the score, the biggest reason and the evidence link (the Search Console query or research entry that shows demand). This skill builds and publishes no pages.
 
 ---
 

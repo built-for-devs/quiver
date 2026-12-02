@@ -32,7 +32,7 @@ This is open source (MIT). Write code as if other teams will read, fork, and dep
 | ORM | Prisma |
 | Auth | Supabase Auth |
 | AI | Anthropic SDK (`@anthropic-ai/sdk`) — `claude-sonnet-4-20250514` |
-| Skills | Markdown files in `/skills` directory, pinned from `coreyhaines31/marketingskills` |
+| Skills | The Artemis catalog (`built-for-devs/artemis`) vendored in `/skills` at one pinned commit; see "Skill sources" |
 | Deployment | Vercel |
 | Language | TypeScript strict mode throughout |
 
@@ -40,13 +40,20 @@ Do not introduce additional dependencies without a clear reason. If a new librar
 
 ---
 
+## Skill sources
+
+`/skills` is a vendored copy of the Artemis catalog, [`built-for-devs/artemis`](https://github.com/built-for-devs/artemis), at ONE commit recorded in `skills/PINNED_VERSION` (one line, the bare 40-character sha). Nothing is fetched at runtime; the directory ships with the deploy and is read by `lib/ai/skills.ts`, `lib/skills/builtin.ts` and the MCP skill tools.
+
+- **One script writes it:** `node scripts/vendor-artemis.mjs [sha|ref] [--dry-run] [--bootstrap]` (default `main`) fetches that commit, builds the new `/skills` beside the old one, swaps it in and writes the pin. It refuses a sha unless artemis `main` (`ARTEMIS_RELEASES_REF`) has a `releases/<sha>.json` that passes the checks of `artemis verify <sha>` (`scripts/release-gate.mjs`). `--bootstrap` skips that check with a warning and writes `skills/BOOTSTRAP_PIN` saying the pin has no release record. While `skills/BOOTSTRAP_PIN` exists, the pin in `skills/PINNED_VERSION` is a bootstrap pin. Never edit a file under `/skills` by hand: a change to a skill is a change in the artemis repo and a re-pin here.
+- **Layout:** `skills/<skill>/` is each directory of artemis `skills/` (`SKILL.md`, `references/` with the `<deliverable>-template.md`, `<deliverable>-rubric.md` and `example-<name>.md`; `evals/` is left out), including `conventions` (loaded above every skill over MCP, not offered on its own) and `_template`; `skills/_adapters/<adapter>/` is each directory of artemis `adapters/`; the catalog's licence files come with it.
+- The script prints which skill names left and arrived. `__tests__/skills-sources.test.ts` fails if a name the session loader maps is not in the catalog, so a rename is never silent: update the map below in the same PR and say so in its body.
+
 ## Skill names — authoritative list
 
-The `/skills` directory contains a pinned copy of `coreyhaines31/marketingskills` (v2.11.1, MIT — see `skills/LICENSE`). Only use skill names that actually exist in this repo.
+The catalog's directories ARE the list: only use a name that exists under `/skills` (and `skills/_adapters` for adapters). `GET /api/settings/skills` and Settings → Skills show it.
 
-- `customer-research` exists and is valid.
-- `vbf-messaging` does not exist and must never be referenced. Use `product-marketing` instead.
-- `product-marketing-context` no longer exists — use `product-marketing`.
+- `vbf-messaging` and `product-marketing-context` do not exist. Use `product-marketing`.
+- The signup and onboarding CRO skills are `signup-cro` and `onboarding-cro`. There is no `signup`, and `onboarding` is Artemis workspace setup, not a CRO skill.
 
 ### Correct skill-to-mode mapping
 
@@ -56,11 +63,11 @@ The `/skills` directory contains a pinned copy of `coreyhaines31/marketingskills
 | `create` | Determined by artifact type — see mapping in `lib/ai/skills.ts` |
 | `feedback` | `customer-research` |
 | `analyze` | `analytics`, `ab-testing` |
-| `optimize` | `cro`, `copy-editing`, `ab-testing`, `signup`, `onboarding` |
+| `optimize` | `cro`, `copy-editing`, `ab-testing`, `signup-cro`, `onboarding-cro` |
 
-### Valid skill names (complete list from `/skills`, v2.11.1)
+Changing this mapping is an approval gate; `__tests__/skills-sources.test.ts` pins it.
 
-`ab-testing`, `ad-creative`, `ads`, `ai-seo`, `analytics`, `aso`, `attribution`, `churn-prevention`, `co-marketing`, `cold-email`, `community-marketing`, `competitor-profiling`, `competitors`, `content-strategy`, `copy-editing`, `copywriting`, `cro`, `customer-research`, `directory-submissions`, `emails`, `events`, `free-tools`, `image`, `influencer-marketing`, `launch`, `lead-magnets`, `marketing-council`, `marketing-ideas`, `marketing-loops`, `marketing-plan`, `marketing-psychology`, `offers`, `onboarding`, `paywalls`, `popups`, `pricing`, `product-marketing`, `programmatic-seo`, `prospecting`, `public-relations`, `referrals`, `revops`, `sales-enablement`, `schema`, `seo-audit`, `signup`, `site-architecture`, `sms`, `social`, `video`
+The catalog's skills are written for an agent with Quiver's MCP tools. In-app sessions call the model with no tools, so `assembleSystemPrompt` puts `SKILL_SESSION_NOTE` above the skills: no tool calls, produce the deliverable in the reply, end with the question where a skill would raise a decision.
 
 ---
 
@@ -98,7 +105,7 @@ Do not pause for: UI components, API routes, lib utilities, types, bug fixes, de
 ### Core architecture
 
 - Single workspace per deployment. One deployed instance = one product team. No multi-tenancy.
-- Skills are static files loaded from `/skills` at session start (`fs.readFileSync`), not fetched at runtime.
+- Skills are static files loaded from `/skills` (the vendored Artemis catalog) at session start (`fs.readFileSync`), not fetched at runtime. There is no in-app update action: the catalog changes only with a new pin.
 - AI sessions stream using `anthropic.messages.stream()` and detect `[ARTIFACT READY — type: {type} | suggested title: {title}]` mid-stream to trigger artifact save UX.
 - Onboarding gates the app: if no active `context_version` exists, routes redirect to `/setup`.
 - `Unassigned` is the default campaign; sessions/artifacts can attach there when no explicit campaign is chosen.

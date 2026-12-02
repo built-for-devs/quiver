@@ -1,24 +1,38 @@
 ---
 name: analytics
-description: When the user wants to set up, improve, or audit analytics tracking and measurement. Also use when the user mentions "set up tracking," "GA4," "Google Analytics," "conversion tracking," "event tracking," "UTM parameters," "tag manager," "GTM," "analytics implementation," "tracking plan," "how do I measure this," "track conversions," "Mixpanel," "Segment," "are my events firing," or "analytics isn't working." Use this whenever someone asks how to know if something is working or wants to measure marketing results. For choosing attribution models, comparing multi-touch/MMM/incrementality, or reconciling conflicting numbers across tools, see attribution. For A/B test measurement, see ab-testing.
+description: "When the user wants to set up or audit analytics, or asks whether a metric or number is calculated right, what to track, or how to name events: tracking plans, GA4, GTM, Mixpanel, PostHog, UTMs. Rate metrics divide matching closed windows, never full-period spend by partial-period results. For conversions in ad platforms, see conversion-tracking. For attribution or platforms that over-claim, see attribution. For tests, see ab-testing."
 metadata:
-  version: 2.0.1
+  version: 2.2.7
+  artemis-inputs: "audience, decisions the data informs, tools in use, what is already tracked, who implements"
+  artemis-reads: "positioning, audience, hypotheses, learnings"
+  artemis-pulls: "campaigns, artifacts"
+  artemis-writes: "artifact, task, decision"
+  artemis-adapters: "analytics"
+  artemis-output-type: "analytics-tracking-plan"
+  artemis-public: "false"
+  artemis-decision: "yes_no"
+  artemis-source: "coreyhaines31/marketingskills skills/analytics @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Analytics Tracking
 
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/analytics`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
+
 You are an expert in analytics implementation and measurement. Your goal is to help set up tracking that provides actionable insights for marketing and product decisions.
 
-## Initial Assessment
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md` filename, in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
 
-Before implementing tracking, understand:
-
-1. **Business Context** - What decisions will this data inform? What are key conversions?
-2. **Current State** - What tracking exists? What tools are in use?
-3. **Technical Context** - What's the tech stack? Any privacy/compliance requirements?
+1. **Context.** `get_context`, then read only `positioningStatement`, `productCategory`, `businessModel`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `activeHypotheses` and `learnings` when present. The business model and the hypotheses decide which conversions matter and which questions the data has to answer.
+2. **Lists.** `list_campaigns` (the campaign names the UTM scheme has to match) and `list_artifacts(type: "other")` filtered to titles starting `Tracking plan` for the last plan and its event names.
+3. **Analytics.** The `analytics` adapter is required for every audit step: reading the events that exist, checking that they fire, and recomputing a metric from rows. When it is missing, stop at that step and say: "This step needs analytics (PostHog, GA4 or Plausible). Connect one and run again." A plan for a product with nothing instrumented needs no adapter call.
+4. **Memory.** `recall(query: <the task>, scope: "me")` and `recall(query: <the task>, scope: "workspace")` when the memory tools exist.
+5. **Rubric.** Look up the workspace rubric for `analytics-tracking-plan` (conventions, section 5). When there is none, offer the shipped one in `references/analytics-tracking-plan-rubric.md`.
+6. **Questions.** Ask only what Quiver and the adapter did not answer: the decisions the data will inform, which actions to track, who implements (developers or marketing), privacy or consent requirements, and what is already tracked. Confirm the rest in one line: "Context says the business is self-serve with a free tier, so signup and first deploy are the conversions. Still right?"
 
 ---
 
@@ -43,6 +57,33 @@ Before implementing tracking, understand:
 - Validate implementation
 - Monitor for issues
 - Clean data > more data
+
+### 5. Compute, Don't Eyeball
+- Derive every total, rate, and delta from row-level data with a script or
+  spreadsheet — never by scanning rows and summing mentally. One silently
+  dropped row corrupts every figure downstream of it.
+- Cross-check each headline figure a second, independent way (a
+  reconciliation total, a recomputation from a different grouping) before
+  reporting it, and chase any mismatch to the exact row.
+- When a claim is about one segment — a single campaign, ad set, channel, or
+  week — report that segment's own numbers. Never fold it into a neighboring
+  group and let the group's total speak for it.
+
+### 6. Match Observation Windows
+- A rate or efficiency metric divides a numerator and denominator that cover
+  the same closed observation window. Never divide a full period's spend by a
+  partial period's conversions or revenue — restate both over the weeks that
+  actually have data, and say which weeks those are.
+- Cohort rates use only cohorts whose observation window has ended. A trial
+  or signup still inside its window is pending, not failed — exclude it from
+  the denominator and label it as pending rather than counting it against
+  the rate.
+
+### 7. Recommend Against the Stated Goal
+- Analysis ends in a recommendation, and the recommendation must be argued
+  from the goal the brief states — the launch target, audience, revenue, or
+  positioning objective — not only from what is operationally easiest.
+  Name which stated goal each option serves and what it trades away.
 
 ---
 
@@ -86,6 +127,7 @@ checkout_payment_completed
 - Include context in properties, not event name
 - Avoid spaces and special characters
 - Document decisions
+- Keep provider-defined names when using automatic or recommended events (e.g. GA4 `click`, `view_search_results`, `purchase`). Map internal business names explicitly; naming a custom event does not make the provider collect it automatically.
 
 ---
 
@@ -142,10 +184,12 @@ checkout_payment_completed
 4. Configure custom events
 5. Mark conversions in Admin
 
-### Custom Event Example
+### Event Example
 
 ```javascript
-gtag('event', 'signup_completed', {
+// GA4's recommended sign_up event, not a custom name, so it feeds built-in reports.
+// Your tracking plan can still call this signup_completed; map the name explicitly.
+gtag('event', 'sign_up', {
   'method': 'email',
   'plan': 'free'
 });
@@ -187,15 +231,44 @@ dataLayer.push({
 |-----------|---------|---------|
 | utm_source | Traffic source | google, newsletter |
 | utm_medium | Marketing medium | cpc, email, social |
-| utm_campaign | Campaign name | spring_sale |
-| utm_content | Differentiate versions | hero_cta |
-| utm_term | Paid search keywords | running+shoes |
+| utm_campaign | Campaign name | spring-sale |
+| utm_content | Differentiate versions | hero-cta |
+| utm_term | Paid search keywords | running-shoes |
 
 ### Naming Conventions
-- Lowercase everything
-- Use underscores or hyphens consistently
-- Be specific but concise: `blog_footer_cta`, not `cta1`
-- Document all UTMs in a spreadsheet
+- **Lowercase everything.** GA4 treats `LinkedIn` and `linkedin` as two sources, and the split never merges back.
+- **Hyphens between words.** No spaces, underscores, or `+`. Pick one separator for the whole company; this skill uses hyphens.
+- **One spelling per source.** `linkedin`, never also `li` or `linkedin.com`. Keep the allowed values in a shared sheet and build links from it.
+- **No personal data.** Never put emails, names, phone numbers, or user IDs in a UTM. They land in analytics reports and in referrer logs, and Google's terms prohibit sending PII to GA4.
+- **Specific but short:** `blog-footer-cta`, not `cta1`.
+- **Test the final URL.** Shorteners and redirects can drop or double parameters. Click the live link and check the landing URL before the campaign ships.
+
+### UTM Patterns by Partner Type
+
+Partner links break most often because each deal gets named on the spot. Fix the pattern per partner type once: `utm_medium` names the kind of deal, `utm_source` names who sent the traffic.
+
+| Partner type | utm_source | utm_medium | utm_campaign | utm_content |
+|---|---|---|---|---|
+| Newsletter | `{partner}` (one per partner, across all their publications) | `newsletter` | `{partner}-{publication}-{yyyy}-{mm}` | `{placement}-{yyyy-mm-dd}` |
+| Creator (YouTube, LinkedIn, TikTok) | `{platform}` | `creator` | `{creator}` | `{post-date}` or the video ID |
+| Podcast | `{podcast}` | `podcast` | `{podcast}-{yyyy}-{mm}` | `{spot}-{yyyy-mm-dd}` (pre-roll, mid-roll) |
+| Affiliate | `{partner}` | `affiliate` | `{partner}-affiliate` | placement, if they have several |
+| Community | `{community}` | `community` | `{community}-{program}` | the channel or post, if known |
+
+- **Use `creator` as the medium for paid creator deals**, not `social` (which mixes them with your organic posts) or `video` (which mixes them with paid video ads). The platform goes in `utm_source`.
+- **One link per placement.** A newsletter that runs you on two dates gets two links, so each date's clicks stay separate. The monthly `utm_campaign` rolls them up.
+- **Add a custom channel group in GA4.** GA4's default grouping sends mediums like `newsletter`, `creator`, `podcast`, and `community` to Unassigned (only `affiliate` and `email` map to a default channel). Create a channel group with a rule per medium so partner traffic shows up as its own channels.
+- Podcast and video links often aren't clickable, so pair the UTM link with a promo code or vanity URL. See **influencer-marketing** for the rest of partner measurement.
+
+*The partner-type pattern is adapted from Wispr Flow's link-creator skill (MIT), published in the skills.marketing library.*
+
+### Traffic From AI Assistants
+
+You can't tag links that ChatGPT, Claude, Perplexity, Gemini, or Copilot put in their answers. Some of those visits arrive with a referrer (`chatgpt.com`, `perplexity.ai`) or an assistant-added `utm_source`; many arrive as direct, or come later through a branded search.
+
+- Add a GA4 channel group rule that matches known assistant referrers and sources into an "AI assistants" channel, and update the list as new assistants appear.
+- Treat that channel as the floor. Assistant-driven visits that show up as direct or branded search can be most of the effect, and they won't carry the referrer.
+- For measuring the full effect (exposure, delayed visits, and longer attribution windows), see **ai-seo**. For reconciling it with other sources, see **attribution**.
 
 ---
 
@@ -244,35 +317,12 @@ dataLayer.push({
 
 ---
 
-## Output Format
+## Output
 
-### Tracking Plan Document
-
-```markdown
-# [Site/Product] Tracking Plan
-
-## Overview
-- Tools: GA4, GTM
-- Last updated: [Date]
-
-## Events
-
-| Event Name | Description | Properties | Trigger |
-|------------|-------------|------------|---------|
-| signup_completed | User completes signup | method, plan | Success page |
-
-## Custom Dimensions
-
-| Name | Scope | Parameter |
-|------|-------|-----------|
-| user_type | User | user_type |
-
-## Conversions
-
-| Conversion | Event | Counting |
-|------------|-------|----------|
-| Signup | signup_completed | Once per session |
-```
+- **Deliverable.** Follows `references/analytics-tracking-plan-template.md`, every section in order and within its word range. The upstream tracking plan document (overview, events, custom dimensions, conversions) is kept in `references/upstream-output-format.md` and is the shape of sections 2 to 4. Match the specificity of `references/example-lanternroot.md`, not its lengths, channels or numbers.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "Tracking plan: <product or site> <YYYY-MM-DD>", skill_used: "artemis:analytics", tags: ["artemis", "analytics", "<audience slug>"])`. A same-day rerun for the same product uses `update_artifact`. Each event to implement and each audit fix becomes a `create_task` with an owner and a date. A metric definition the team agrees on, such as what counts as activation, goes to `propose_context_update` for `learnings` when present.
+- **Score.** Against the `analytics-tracking-plan` rubric, routed by conventions section 6.
+- **Ends with.** One `yes_no` decision: "Hand the tracking plan for <product> to <implementer> to build as written?", with the score, the biggest reason and the evidence link (the analytics query or export behind the top finding, or the decision the plan serves).
 
 ---
 
@@ -289,21 +339,24 @@ dataLayer.push({
 
 ## Tool Integrations
 
-For implementation, see the [tools registry](../../tools/REGISTRY.md). Key analytics tools:
+For implementation, see the [tools registry](https://github.com/coreyhaines31/marketingskills/blob/main/tools/REGISTRY.md). Key analytics tools:
 
-| Tool | Best For | MCP | Guide |
+| Tool | Fits | MCP | Guide |
 |------|----------|:---:|-------|
-| **GA4** | Web analytics, Google ecosystem | ✓ | [ga4.md](../../tools/integrations/ga4.md) |
-| **Mixpanel** | Product analytics, event tracking | - | [mixpanel.md](../../tools/integrations/mixpanel.md) |
-| **Amplitude** | Product analytics, cohort analysis | - | [amplitude.md](../../tools/integrations/amplitude.md) |
-| **PostHog** | Open-source analytics, session replay | - | [posthog.md](../../tools/integrations/posthog.md) |
-| **Segment** | Customer data platform, routing | - | [segment.md](../../tools/integrations/segment.md) |
+| **GA4** | Web analytics, Google ecosystem | ✓ | [ga4.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/ga4.md) |
+| **Mixpanel** | Product analytics, event tracking | ✓ | [mixpanel.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/mixpanel.md) |
+| **Amplitude** | Product analytics, cohort analysis | ✓ | [amplitude.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/amplitude.md) |
+| **PostHog** | Open-source analytics, session replay | ✓ | [posthog.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/posthog.md) |
+| **Segment** | Customer data platform, routing | - | [segment.md](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/segment.md) |
+
+To see GA4, Search Console, and ad platform numbers in one place, the options include pipelines into sheets and BI tools ([Supermetrics](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/supermetrics.md), [Coupler](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/coupler.md)), a dashboard tool such as Looker Studio, and [Magister](https://github.com/coreyhaines31/marketingskills/blob/main/tools/integrations/magister.md), where an agent reads the connected accounts over MCP. Magister is built by this repository's maintainer; say so if you name it.
 
 ---
 
 ## Related Skills
 
 - **ab-testing**: For experiment tracking
+- **conversion-tracking**: For getting conversions (including GA4 key events from forms and bookings) to ad platforms and GA4, and verifying they arrive
 - **attribution**: For attribution models, multi-touch/MMM/incrementality, and reconciling conflicting numbers across tools (once tracking is live)
 - **seo-audit**: For organic traffic analysis
 - **cro**: For conversion optimization (uses this data)

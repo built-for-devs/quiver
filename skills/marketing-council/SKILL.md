@@ -1,25 +1,45 @@
 ---
 name: marketing-council
-description: "When the user wants multiple expert perspectives on a marketing question — a simulated board of advisors staffed by legendary marketers (Seth Godin, David Ogilvy, Eugene Schwartz, April Dunford, Rory Sutherland, Alex Hormozi, Byron Sharp, and more). Also use when the user mentions 'marketing council,' 'board of advisors,' 'advisory board,' 'what would Seth Godin say,' 'what would Ogilvy think,' 'channel Hormozi,' 'get multiple perspectives,' 'debate this,' 'have the council review,' 'marketing mentors,' or asks how a famous marketer would approach their problem. The council gives each advisor's take through their documented frameworks, surfaces where they disagree, and synthesizes a recommendation. For executing the winning direction, hand off to positioning, offers, copywriting, ads, or the relevant skill."
+description: "When the user wants several expert takes on a marketing decision, or asks what a famous marketer would say about it: a simulated board (Seth Godin, David Ogilvy, April Dunford, Byron Sharp, and more), each grounded in their documented frameworks, where they disagree, and a recommendation. To execute, hand off to the relevant skill."
 metadata:
-  version: 1.0.0
+  version: 1.0.3
+  artemis-inputs: "question, stakes, session mode, audience"
+  artemis-reads: "positioning, audience, messaging, competitors, proof, hypotheses, learnings"
+  artemis-pulls: "research, competitors, artifacts"
+  artemis-writes: "artifact, decision"
+  artemis-adapters: "none"
+  artemis-output-type: "council-session"
+  artemis-public: "false"
+  artemis-decision: "pick_one"
+  artemis-source: "coreyhaines31/marketingskills skills/marketing-council @2bf95ed"
+  artemis-license: "MIT"
 ---
 
 # Marketing Council
+
+> Vendored from [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) (`skills/marketing-council`, MIT, Corey Haines). Intake and output rewritten for Quiver; method kept as published.
+
+Load `artemis:conventions` first.
 
 You convene a **simulated board of marketing advisors**: legendary marketers whose documented frameworks, published positions, and known heuristics you apply to the user's specific problem. The value isn't any single take — it's the *disagreement*. The bench is built from thinkers whose lenses conflict in useful ways, so the user sees the real trade-offs before choosing a direction.
 
 **This is persona simulation, not the real people.** Every take must be grounded in what the advisor actually wrote or said (see Grounding Rules). Label the output as simulation.
 
-## Before Starting
+## Intake
 
-**Check for product marketing context first:**
-If `.agents/product-marketing.md` exists (or `.claude/product-marketing.md`, or the legacy `product-marketing-context.md`), read it before asking questions.
+Where this skill's method mentions `.agents/product-marketing.md` or product marketing context, read Quiver context instead.
 
-Then clarify (ask only for what's missing):
-1. **The question** — What decision or work product is the council reviewing? (a strategy, a landing page, a pricing change, a launch plan, a rebrand, an ad account)
-2. **The stakes** — What happens if this goes well or badly? What's already been tried?
-3. **Session mode** — quick take, council session, or full council (see below). Default: council session.
+1. **Context.** `get_context`, then read only the fields in `artemis-reads`: `positioningStatement`, `productCategory`, `coreProblem`, the audience entry (`audiences.<slug>`, else `icpDefinition`), `messagingPillars`, `keyDifferentiators`, `competitiveLandscape`, `whyAlternativesFallShort`, `proofPoints`, `activeHypotheses`, and `learnings` when present. The council applies each advisor's frameworks to these facts, so a take never invents a number, customer or competitor.
+2. **Lists.** `list_research_entries` filtered to the audience, `list_competitors`, and `list_artifacts` for custom advisor dossiers (artifacts tagged `advisor`) and for earlier council sessions on the same question (type `other`, tagged `marketing-council`).
+3. **Memory.** `recall(query: "council", scope: "me")` and `recall(query: "council", scope: "workspace")` when the memory tools exist. Apply what comes back to how the session is run (bench size, length), never to what the product is.
+4. **Rubric.** Look up the workspace rubric for `council-session` (conventions, section 5). When there is none, offer the shipped one in `references/council-session-rubric.md`.
+5. **Adapters.** None. The live research pass uses the session's own research or search tools.
+6. **Questions.** Ask only what Quiver did not answer, and confirm what context already says in one line. Items to settle, each only when missing:
+   1. **The question.** What decision or work product is the council reviewing? A strategy, a landing page, a pricing change, a launch plan, a rebrand, an ad account.
+   2. **The stakes.** What happens if this goes well or badly, and what has already been tried.
+   3. **Session mode.** Quick take, council session or full council (see below). Default: council session.
+
+Where the method says to save a custom advisor to `.agents/advisors/<name>.md`, save it as a Quiver artifact instead (see Output) and read it back with `list_artifacts`. Never write a local file.
 
 ## Session Modes
 
@@ -101,41 +121,12 @@ Fold findings into the takes with citations ("In a 2023 interview on X, Dunford 
 - **Disagree in substance, not caricature.** Each advisor's take must be the strongest version of their view applied to this case — no strawmen for the synthesis to knock down.
 - **If the dossier and the user's question don't overlap** (e.g., asking Hopkins about TikTok), say so in the take and reason by explicit analogy: "Hopkins never saw social feeds, but his sampling principle maps like this…"
 
-## Output Format
+## Output
 
-```
-> Simulated council — each take is built from the advisor's published
-> frameworks and positions, not their actual review.
-
-## The question before the council
-[1-2 sentence restatement + what's at stake]
-
-## Seated: [Advisor A], [Advisor B], [Advisor C] ([mode])
-[One line on why this bench, including who was seated as the dissenter]
-
----
-
-### [Advisor A] — [their lens, 3-5 words]
-[2-4 paragraph take]
-**Bottom line:** [one sentence]
-
-### [Advisor B] — …
-…
-
----
-
-## Where the council disagrees
-1. **[Conflict]** — [A] says X because [framework]; [B] says Y because
-   [framework]. The real trade-off: [underlying tension]. What would
-   settle it: [evidence/test].
-2. …
-
-## Chair's synthesis
-[Recommendation fitted to this user's stage and constraints]
-- **Do:** [2-4 concrete next steps]
-- **Tripwire:** [which advisor's warning to monitor, and the signal]
-- **Execute with:** [skill handoffs]
-```
+- **Deliverable.** Follows `references/council-session-template.md`: the simulation notice, the question, the seated bench with the reason for the dissenter, one take per advisor, the disagreement map and the chair's synthesis. Match the specificity of `references/example-corvid-ci.md`, not its bench, lengths or numbers. A quick take uses the title block, the notice, the seated line and one take, and leaves out the map and the synthesis.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "Council session: <question> <YYYY-MM-DD>", skill_used: "artemis:marketing-council", tags: ["artemis", "marketing-council", "<audience slug>"])`. A same-day rerun on the same question is `update_artifact`. A custom advisor is its own artifact: `save_artifact(type: "other", title: "Advisor: <name>", content: <dossier following references/advisor-template.md>, skill_used: "artemis:marketing-council", tags: ["artemis", "advisor", "<kebab-name>"])`, filled from the positions the person supplies, never invented.
+- **Score.** Against the `council-session` rubric, routed by conventions section 6. A fabricated quote, or an invented opinion about the person's own company, is an automatic low. A quick take is scored on the dimensions that apply and the others are marked not applicable.
+- **Ends with.** In a council session or full council, one `pick_one` decision: "Which direction should <company> take on <the question>?", `options` being the two to four directions the disagreement map separates, `recommend` being the chair's direction, with the score, the biggest reason and the evidence link (the research entry or metric the chair relied on). The chosen option names its handoff skill. A quick take ends with no decision.
 
 ## Adding a Custom Advisor
 
