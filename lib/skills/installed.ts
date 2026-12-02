@@ -183,7 +183,13 @@ export function installedUri(name: string, path: string): string {
   return `${INSTALLED_URI_PREFIX}${name}/${path}`;
 }
 
+/**
+ * Whether a shipped skill or adapter has this name, so the installed one is
+ * not served. When the catalog did not load, shipped-wins cannot be checked,
+ * so every installed skill counts as shadowed and none is served.
+ */
 export function isShadowed(name: string, catalog: Catalog): boolean {
+  if (!catalog.loaded) return true;
   return catalog.skills.has(name) || catalog.adapters.has(name);
 }
 
@@ -201,6 +207,11 @@ export function shippedNameError(name: string, catalog: Catalog, use: 'install' 
   const lower = name.trim().toLowerCase();
   if (use === 'install' && (RESERVED_NAMES.has(lower) || lower.startsWith('_'))) {
     return `"${lower}" is reserved for the catalog (its conventions and templates), so no installed skill can take it. Change the name: in its SKILL.md frontmatter and install it again.`;
+  }
+  if (!catalog.loaded) {
+    return use === 'install'
+      ? 'The built-in skill catalog did not load, so this name cannot be checked against the built-in skills. Fix the catalog (see QUIVER_SKILLS_DIR in the README), then install again.'
+      : 'The built-in skill catalog did not load, so installed skills are not served until it does. See QUIVER_SKILLS_DIR in the README.';
   }
   if (!isShadowed(lower, catalog)) return null;
   return use === 'install'

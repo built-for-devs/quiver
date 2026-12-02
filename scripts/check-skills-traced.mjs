@@ -17,7 +17,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Routes that read /skills at runtime, and the files each must trace. */
-export const CATALOG_ROUTES = ['api/mcp', 'api/skills', 'api/settings/skills', 'api/sessions/stream', 'api/sessions/skills'];
+export const CATALOG_ROUTES = [
+  'api/mcp',
+  'api/skills',
+  'api/skills/[id]',
+  'api/skills/[id]/toggle',
+  'api/skills/install',
+  'api/settings/skills',
+  'api/sessions/stream',
+  'api/sessions/skills',
+];
 const REQUIRED = ['skills/PINNED_VERSION', 'skills/conventions/SKILL.md'];
 
 export function tracedSkillFiles(nftJson) {

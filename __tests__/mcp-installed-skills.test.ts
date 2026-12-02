@@ -250,3 +250,34 @@ describe('get_skill', () => {
     expect(JSON.parse(read.contents[0].text)).toEqual({ source: 'shipped', output_type: 'acme-launch-kit', content: catalog.genericRubric });
   });
 });
+
+describe('when the catalog did not load', () => {
+  const failed: Catalog = { ...catalog, loaded: false, skills: new Map(), adapters: new Map(), conventions: '' };
+  const unloadedServer = (): Mock => {
+    const s = new McpServer({ name: 't', version: '0' });
+    registerSkillTools(s, { toolNames: () => ['get_context', 'save_artifact'], catalog: () => failed });
+    return s as unknown as Mock;
+  };
+
+  it('get_skill and list_skills never fall back to an installed skill', async () => {
+    const s = unloadedServer();
+    for (const [tool, args] of [['get_skill', { name: 'launch-kit' }], ['list_skills', { kind: 'skill' }]] as const) {
+      const res = await s.handlers.get(tool)!(args);
+      expect(res.isError, tool).toBe(true);
+      expect(res.content[0].text, tool).toMatch(/catalog did not load/);
+      expect(res.content[0].text, tool).not.toMatch(/Our own launch kit/);
+    }
+  });
+
+  it('serves no installed skill file, since shipped-wins cannot be checked', async () => {
+    const files = unloadedServer().resources.get('artemis-installed-files')!;
+    await expect(files.read(new URL('artemis://installed/launch-kit/references/method.md'), { name: 'launch-kit', file: 'method.md' })).rejects.toThrow(/No installed skill file/);
+  });
+
+  it('refuses an install, rather than letting a name through that may be a built-in one', async () => {
+    const { shippedNameError, isShadowed } = await import('@/lib/skills/installed');
+    expect(isShadowed('launch-kit', failed)).toBe(true);
+    expect(shippedNameError('launch-kit', failed, 'install')).toMatch(/catalog did not load/);
+    expect(shippedNameError('launch-kit', failed, 'stored')).toMatch(/catalog did not load/);
+  });
+});

@@ -440,7 +440,7 @@ describe('reading bodies: declared size, streamed cap and timeout', () => {
   });
 });
 
-describe('review fixes: pinning and limits', () => {
+describe('pinning to a commit, and install limits', () => {
   const tree = (body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status: 200, headers });
 
   it('fetches every file at the resolved sha, never the moving ref', async () => {
@@ -490,7 +490,7 @@ describe('review fixes: pinning and limits', () => {
   });
 });
 
-describe('review fixes: fewer requests and an optional token', () => {
+describe('no resolve request for a sha ref, and an optional GitHub token', () => {
   const ENV = { ...process.env };
   afterEach(() => {
     process.env = { ...ENV };
