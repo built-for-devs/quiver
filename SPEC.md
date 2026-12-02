@@ -507,11 +507,27 @@ Workspace:
 Rubrics:
 - `get_rubric`
 
+Decisions:
+- `create_decision`
+- `list_decisions`
+- `get_decision`
+- `answer_decision`
+- `complete_decision`
+
 ### Rubrics and artifact scores
 
 - A rubric is an artifact of type `rubric` whose content is JSON: `output_type`, optional `audience`, `dimensions` (each with what a 0, 2, 4 and 5 look like), `sure_yes`, `sure_no`, `high`, `low` and `shape_prompt`. Every artifact write (MCP and REST) refuses a rubric body that does not parse and stores a valid one normalized (`lib/artifacts/rubric.ts`).
 - `get_rubric(output_type, audience?)` returns the rubric for an output type: the one for that audience first, then one for every audience, then any other for that output type.
 - `update_artifact` takes `score: { value, max, rubric_output_type, reason?, sure_no_hits? }` and stores it on `Artifact.score` with `scoredAt` and `scoredBy` (`lib/artifacts/score.ts`). A score on its own is stored on the artifact in place. With new content it goes on the new version, and new content without a score starts the new version unscored.
+
+### Decisions
+
+- A decision is a question a skill or the agent puts to a person. Types: `yes_no`, `pick_one` (with two or more `options`), `answer` (free text) and `yes_with_changes`. Any pending decision can also be answered `yes_with_changes` with a note.
+- Lifecycle: `pending`, then `answered` (`answer_decision`), then `done` or `failed` (`complete_decision`, with `result_url` or `error`). Nothing moves backwards, and two answers at once cannot both win.
+- `create_decision` without `idempotency_key` derives a key from the type, question, artifact, content, action and options, and returns the open decision with that key instead of asking twice. Open means pending, or answered too when the decision is about an artifact, content or action. A caller's own `idempotency_key` dedupes across every status, and may not start with `auto:` or `score:` or contain `#`: those are reserved for the keys Quiver builds. `<run id>:lock-expired` is shared with the self-hosted runner on purpose, so the runner and Quiver write one decision for a dead run.
+- `answer_decision` acts for the person: whoever holds the full MCP key can answer any decision. A decision is a real approval only when the agent raising it does not hold that key.
+- A decision's `score` is out of 10.
+- The workspace holds at most 200 pending decisions. Past that, `create_decision` is refused with `pending_decision_cap`. Decisions Quiver raises about its own state, such as a run whose lock expired, are exempt.
 
 ### `propose_context_update` vs `apply_context_update`
 

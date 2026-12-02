@@ -313,3 +313,45 @@ model InstalledSkill {
   @@index([name])
   @@map("installed_skills")
 }
+
+/// A question a skill or the agent puts to a person (lib/decisions/rules.ts).
+model Decision {
+  id             String    @id @default(uuid())
+  /// Who raised it: `mcp` for an MCP caller.
+  createdBy      String
+  /// The skill that raised it, when one did.
+  skill          String?
+  /// yes_no | pick_one | answer | yes_with_changes
+  type           String    @default("yes_no")
+  question       String
+  summary        String?
+  artifactId     String?
+  contentId      String?
+  evidenceUrl    String?
+  recommend      String?
+  reason         String?
+  score          Float?
+  /// pick_one: [{ key, label, detail? }]
+  options        Json?
+  /// What carrying out a yes runs: { skill, params }
+  action         Json?
+  /// pending | answered | done | failed
+  status         String    @default("pending")
+  /// { choice, text, note }
+  answer         Json?
+  answeredBy     String?
+  answeredAt     DateTime?
+  resultUrl      String?
+  error          String?
+  completedAt    DateTime?
+  /// A note from whoever carried it out.
+  completionNote String?
+  /// A create with the same key returns this row instead of a new one.
+  idempotencyKey String?   @unique
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@map("decisions")
+}
