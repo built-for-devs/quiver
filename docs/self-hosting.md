@@ -16,7 +16,7 @@ Replace the password placeholder in both connection strings with the URL-encoded
 
 ## 2. Apply the database migrations
 
-Fork the repository on GitHub and clone your fork. From its root, with **Node.js 20** (the version CI tests) and npm:
+Fork the repository on GitHub and clone your fork. From its root, with **Node.js 24** (the version CI tests) and npm:
 
 ```bash
 npm ci
@@ -33,7 +33,7 @@ Expect Prisma to apply the checked-in migrations and exit successfully. This com
 
 ## 3. Configure and deploy the app
 
-In [Vercel](https://vercel.com/), import your fork as a Next.js project and select a [supported Node.js runtime](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions). Vercel no longer offers Node.js 20 for new deployments, even though Quiver's CI still tests on 20.
+In [Vercel](https://vercel.com/), import your fork as a Next.js project and select Node.js 24.x, the version CI tests (see [Vercel's supported Node.js runtimes](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions)).
 
 Add the production values from the [configuration reference](../README.md#environment-variables), including the database and Supabase values and your [Anthropic API key](https://console.anthropic.com/settings/keys). Set `NEXT_PUBLIC_APP_URL` to the stable production origin, for example `https://quiver.example.com`, not a per-deployment preview URL. If you need to set or change it after the first deploy, redeploy.
 

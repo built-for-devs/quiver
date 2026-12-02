@@ -6,7 +6,7 @@ Quiver is an open-source workspace for developer marketing teams. Keep your prod
 
 ## Quick start
 
-Run Quiver locally with **Node.js 20** (the version CI tests), npm, and a dedicated [Supabase](https://supabase.com/) project with no Auth users. Get an [Anthropic API key](https://console.anthropic.com/settings/keys) to try an AI session. For production, follow the [self-hosting guide](docs/self-hosting.md).
+Run Quiver locally with **Node.js 24** (the version CI tests), npm, and a dedicated [Supabase](https://supabase.com/) project with no Auth users. Get an [Anthropic API key](https://console.anthropic.com/settings/keys) to try an AI session. For production, follow the [self-hosting guide](docs/self-hosting.md).
 
 ```bash
 git clone https://github.com/built-for-devs/quiver.git
@@ -89,7 +89,7 @@ Quiver supports local stdio and remote Streamable HTTP. Both give clients access
 
 ### Local stdio server
 
-From the repository root, build with Node.js 20. Apply the database migrations before connecting. If you already installed the root dependencies, skip the first command.
+From the repository root, build with Node.js 24. Apply the database migrations before connecting. If you already installed the root dependencies, skip the first command.
 
 ```bash
 npm ci
