@@ -186,6 +186,8 @@ Treat the database connection string as a credential. The skill tools (`list_ski
 
 The Next.js app serves Streamable HTTP at `https://<your-domain>/api/mcp`. **Set `MCP_AUTH_SECRET` before deploying.** Clients send `Authorization: Bearer <your-secret>`.
 
+Agents can discover the endpoint from `https://<your-domain>/.well-known/ai-catalog.json`, which is public and names no secret.
+
 To share read access without write access, set `MCP_READONLY_SECRET` too. A client that sends that token sees only the read tools listed in [`mcp/lib/read-only-tools.ts`](mcp/lib/read-only-tools.ts), and any other `tools/call` gets a 403. Without either secret, nothing outside local development gets in.
 
 After 30 requests with a wrong token in a minute, the endpoint answers that client with 429 until the minute ends. A valid token is never refused this way. The client is the address the hosting platform reports, which Vercel sets.

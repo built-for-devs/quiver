@@ -608,6 +608,10 @@ Every MCP tool call, prompt and resource read passes these caps before its handl
 
 `/api/mcp` also refuses a request body over 5,000,000 bytes before parsing it (413), answers a body that is not JSON with a JSON-RPC parse error, and answers a wrong token from a client with more than 30 failed authentications in a minute with 429 for the rest of that minute. A valid token is never throttled. The client is the address the platform reports; X-Forwarded-For and X-Real-IP count only when `MCP_TRUST_PROXY_HEADERS` is `true`. A request with no client address is not throttled.
 
+### Discovery
+
+`GET /.well-known/ai-catalog.json` is public and lists this deployment's MCP endpoint (`<origin>/api/mcp`) as one inline MCP server card, in the AI Catalog draft format (specVersion 0.9), so an agent that lands on the domain can find the connector. It names no secret; calling the endpoint still needs the bearer token.
+
 ### `propose_context_update` vs `apply_context_update`
 
 - `propose_context_update`: creates a pending proposal record in `performance_logs`; does not modify active context.
