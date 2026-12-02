@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { skillRefreshMessage } from '@/lib/skills/refresh-message';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -442,11 +443,18 @@ export default function SettingsPage() {
     setSkillBusy({ id, op: 'update' });
     try {
       const res = await fetch(`/api/skills/${id}`, { method: 'PATCH' });
-      const data = (await res.json()) as { skill?: InstalledSkillRecord; error?: string };
+      const data = (await res.json()) as {
+        skill?: InstalledSkillRecord;
+        error?: string;
+        previous_sha?: string | null;
+        sha?: string | null;
+        warning?: string;
+      };
       if (!res.ok || !data.skill) throw new Error(data.error ?? 'Update failed');
       const updated = data.skill;
       setInstalledSkills((prev) => prev.map((s) => (s.id === id ? updated : s)));
-      toast.success('Skill updated.');
+      toast.success(skillRefreshMessage(data));
+      if (data.warning) toast.warning(data.warning);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Update failed');
     } finally {

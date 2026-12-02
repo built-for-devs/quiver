@@ -15,7 +15,9 @@
  *     segment; bad input throws.
  *   - The ref is resolved to a commit sha first (`githubSha`), and every file
  *     is fetched at that sha, so one install reads one commit even if the
- *     branch moves mid-install. A ref that names no commit throws.
+ *     branch moves mid-install. A ref that names no commit throws. A full sha
+ *     ref needs no request to resolve.
+ *   - GITHUB_TOKEN (optional) authenticates the GitHub API calls only.
  *   - Frontmatter `name` at most 64 characters, `description` at most 500.
  *   - The tree listing is byte-capped and refused when GitHub marks it
  *     `truncated` (a partial listing would silently drop references).
@@ -248,8 +250,13 @@ export async function fetchSkillFromGithub(
 
 const COMMIT_SHA = /^[0-9a-f]{40}$/;
 
-/** The commit a branch, tag or sha names, as GitHub resolves it. */
+/**
+ * The commit a branch, tag or sha names. A full sha is used as is, with no
+ * request. A branch or tag costs one small API request (the sha alone): the
+ * tree listing names a tree, not a commit, and raw file URLs need a commit.
+ */
 async function resolveCommitSha(githubRepo: string, ref: string): Promise<string> {
+  if (COMMIT_SHA.test(ref)) return ref;
   const url = `https://api.github.com/repos/${githubRepo}/commits/${ref}`;
   const res = await safeFetch(url, { headers: { Accept: 'application/vnd.github.sha' } });
   if (res.status === 404 || res.status === 422) {
@@ -337,9 +344,21 @@ function timeoutError(url: string): Error {
   return new Error(`GitHub fetch timed out after ${INSTALL_LIMITS.fetchTimeoutMs / 1000}s: ${url}.`);
 }
 
+/**
+ * GITHUB_TOKEN, when set, authenticates calls to the GitHub API (a far higher
+ * rate limit than anonymous calls). It is never sent to raw file hosts.
+ */
+function withGithubAuth(url: string, init: RequestInit): RequestInit {
+  const token = process.env.GITHUB_TOKEN?.trim();
+  if (!token || !url.startsWith('https://api.github.com/')) return init;
+  const headers = new Headers(init.headers);
+  headers.set('Authorization', `Bearer ${token}`);
+  return { ...init, headers };
+}
+
 async function safeFetch(url: string, init: RequestInit = {}): Promise<Response> {
   try {
-    return await fetch(url, { ...init, signal: AbortSignal.timeout(INSTALL_LIMITS.fetchTimeoutMs) });
+    return await fetch(url, { ...withGithubAuth(url, init), signal: AbortSignal.timeout(INSTALL_LIMITS.fetchTimeoutMs) });
   } catch (err) {
     if (isTimeout(err)) throw timeoutError(url);
     throw new Error(

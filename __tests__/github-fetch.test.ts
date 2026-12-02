@@ -490,3 +490,45 @@ describe('review fixes: pinning and limits', () => {
   });
 });
 
+describe('review fixes: fewer requests and an optional token', () => {
+  const ENV = { ...process.env };
+  afterEach(() => {
+    process.env = { ...ENV };
+  });
+  const treeOr = (call: FetchCall) => (call.url.includes('/git/trees/') ? new Response(JSON.stringify({ tree: [] })) : new Response(FRONTMATTER_OK));
+
+  it('makes no extra request when the ref is already a commit sha', async () => {
+    const calls = installFetchMock(treeOr, { resolveSha: false });
+    const result = await fetchSkillFromGithub('acme/kit', SHA);
+    expect(calls.some((c) => c.url.includes('/commits/'))).toBe(false);
+    expect(result.githubSha).toBe(SHA);
+    expect(calls.map((c) => c.url)).toEqual([
+      `https://raw.githubusercontent.com/acme/kit/${SHA}/SKILL.md`,
+      `https://api.github.com/repos/acme/kit/git/trees/${SHA}?recursive=1`,
+    ]);
+  });
+
+  it('sends GITHUB_TOKEN to the GitHub API only, never to raw file hosts', async () => {
+    process.env.GITHUB_TOKEN = 'test-token-value';
+    const calls = installFetchMock(treeOr);
+    await fetchSkillFromGithub('acme/kit');
+    for (const call of calls) {
+      const auth = new Headers(call.init?.headers).get('authorization');
+      if (call.url.startsWith('https://api.github.com/')) expect(auth, call.url).toBe('Bearer test-token-value');
+      else expect(auth, call.url).toBeNull();
+    }
+  });
+
+  it('sends no Authorization header without GITHUB_TOKEN', async () => {
+    delete process.env.GITHUB_TOKEN;
+    const calls = installFetchMock(treeOr);
+    await fetchSkillFromGithub('acme/kit');
+    for (const call of calls) expect(new Headers(call.init?.headers).get('authorization')).toBeNull();
+  });
+
+  it('is documented in .env.example', async () => {
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync('.env.example', 'utf8')).toMatch(/^# ?GITHUB_TOKEN=/m);
+  });
+});
+
