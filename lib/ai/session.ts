@@ -162,11 +162,10 @@ const MODE_INSTRUCTIONS: Record<SessionMode, string> = {
 };
 
 // --- Section 6: Output Format ---
-const OUTPUT_INSTRUCTIONS = `When you produce a complete piece of work (copy, strategy, analysis), end your response with:
+const OUTPUT_INSTRUCTIONS = `Only when a reply is a complete piece of work (copy, strategy, analysis) ready to save, end it with the line below, and not on every reply: never on a question, a partial draft or a plan of what you will do.
 ---
 [ARTIFACT READY — type: {type} | suggested title: {title}]
 This signals to the UI to show the one-click artifact save button. Replace {type} with the artifact type and {title} with a suggested title for this work.`;
-
 // --- Main Assembly ---
 /**
  * The vendored Artemis skills are written for an agent that has Quiver's MCP
@@ -176,7 +175,7 @@ This signals to the UI to show the one-click artifact save button. Replace {type
  * session prompt.
  */
 export const SKILL_SESSION_NOTE =
-  'These frameworks are written for an agent connected to Quiver over MCP, so they mention tools such as get_context, get_skill, get_rubric, save_artifact, create_decision and run_finished. This session has no tools: do not call them, describe calling them, or wait for their results. The product context, research and history they would fetch are already above. Follow the method, then produce the deliverable in your reply; where a step says to raise a decision, end with the question for the person instead. The person saves the result as an artifact in the app.';
+  'These frameworks are written for an agent connected to Quiver over MCP, so they mention tools such as get_context, get_skill, get_rubric, save_artifact, create_decision and run_finished. This session has no tools: do not call them, describe calling them, or wait for their results. The product context, research and history they would fetch are already above. Follow the method, then produce the deliverable in your reply; where a step says to raise a decision, end with the question for the person instead. Add the artifact-ready line only when the reply is the complete deliverable, and never on a reply that asks a question, gives a partial draft or reports a step; the person saves it as an artifact in the app.';
 
 export async function assembleSystemPrompt(
   options: AssemblePromptOptions

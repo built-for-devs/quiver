@@ -20,6 +20,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import matter from 'gray-matter';
+import { truncateText } from '@/lib/text';
 
 export interface BuiltinSkill {
   /** Stable id for list keys: `builtin:<name>` */
@@ -53,9 +54,10 @@ function describe(content: string): string {
 
 function shorten(text: string): string {
   if (text.length <= MAX_DESCRIPTION) return text;
-  const cut = text.slice(0, MAX_DESCRIPTION);
+  const cut = truncateText(text, MAX_DESCRIPTION, '');
   const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf(', '));
-  return (end > 80 ? cut.slice(0, end + 1) : cut).trim() + (end > 80 ? '' : '…');
+  // At a sentence or clause break when there is one; else cut whole characters.
+  return end > 80 ? cut.slice(0, end + 1).trim() : truncateText(text, MAX_DESCRIPTION);
 }
 
 export function listBuiltinSkills(): BuiltinSkill[] {

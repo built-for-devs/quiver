@@ -39,7 +39,7 @@ vi.mock('@/lib/db/installed-skills', () => ({
   getInstalledSkillByName: vi.fn(),
 }));
 
-import { assembleSystemPrompt } from '@/lib/ai/session';
+import { assembleSystemPrompt, SKILL_SESSION_NOTE } from '@/lib/ai/session';
 import { getInstalledSkillByName } from '@/lib/db/installed-skills';
 
 beforeEach(() => {
@@ -54,6 +54,14 @@ describe('assembleSystemPrompt skill frameworks', () => {
     expect(note).toBeGreaterThan(-1);
     expect(note).toBeLessThan(systemPrompt.indexOf('## Skill: customer-research'));
     expect(systemPrompt).toMatch(/produce the deliverable in your reply/);
+  });
+
+  it('asks for the artifact-ready line only on a reply that is a complete deliverable', async () => {
+    const { systemPrompt } = await assembleSystemPrompt({ mode: 'feedback' });
+    expect(SKILL_SESSION_NOTE).toMatch(/only when the reply is the complete deliverable/);
+    expect(SKILL_SESSION_NOTE).toMatch(/never on a reply that asks a question, gives a partial draft or reports a step/);
+    expect(systemPrompt).toMatch(/Only when a reply is a complete piece of work[\s\S]*?ARTIFACT READY/);
+    expect(systemPrompt).toMatch(/not on every reply/);
   });
 });
 
