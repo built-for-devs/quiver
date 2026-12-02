@@ -1,24 +1,8 @@
 # Contributing to Quiver
 
-## Local Dev Setup
+## Local development
 
-Use a recent Node.js LTS release and a dedicated, non-production Supabase project with no existing Auth users. The [environment variable reference](README.md#environment-variables) explains the required database, Supabase, and Anthropic credentials.
-
-```bash
-git clone https://github.com/built-for-devs/quiver.git
-cd quiver
-npm ci
-cp .env.example .env
-```
-
-Fill in the root `.env` with your development credentials. Keep `NEXT_PUBLIC_APP_URL=http://localhost:3000` and use the same URL as the **Site URL** in Supabase Auth. Prisma does not load `.env.local` automatically; use `.env` for values that both the app and migrations need.
-
-```bash
-npx prisma migrate deploy
-npx prisma generate
-```
-
-`migrate deploy` applies the existing migrations without creating a new one or requiring a shadow database. Check the [Supabase Data API grants](README.md#supabase-data-api-grants), then run `npm run dev`. Open `http://localhost:3000/login`, click **Create account**, and complete onboarding.
+Follow the [local quick start](README.md#quick-start) with Node.js 24 LTS and a dedicated, non-production Supabase project. Use the [self-hosting guide](docs/self-hosting.md) if you are testing deployment or need help with database permissions and authentication.
 
 ---
 
@@ -57,7 +41,7 @@ npm test
 npm run test:watch
 ```
 
-Tests use Vitest. Test files live in `__tests__/`.
+Tests use Vitest. Test files live in `__tests__/`. To run a single file, pass its path to `npm test --`, for example `npm test -- __tests__/skills-sources.test.ts`.
 
 ---
 
@@ -68,6 +52,7 @@ Before opening a pull request, verify:
 - [ ] `npx tsc --noEmit` passes with no errors
 - [ ] `npm run build` completes successfully
 - [ ] `npm test` passes
+- [ ] For setup or deployment docs, I checked commands and links and noted any steps I could not run.
 - [ ] No `any` types introduced
 - [ ] No `// @ts-ignore` or `// @ts-expect-error` added
 - [ ] All API routes have explicit error handling (no bare 500s)

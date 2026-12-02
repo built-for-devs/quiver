@@ -1,164 +1,104 @@
-<h1 align="center">Quiver</h1>
+# Quiver
 
-<p align="center">
-  Developer marketing that starts from what your team already knows. A self-hosted system of record for product context, research, campaigns, content and results.
-</p>
+Quiver is an open-source workspace for developer marketing teams. Keep your product positioning, audience, messaging, and evidence in versioned context, then reuse it in campaigns, AI sessions, and content. The web app and Model Context Protocol (MCP) clients work with the same records.
 
-<p align="center">
-  <a href="#self-hosting">Self-host</a> ·
-  <a href="https://www.quivergtm.dev/">Hosted Quiver</a> ·
-  <a href="https://www.quivergtm.dev/docs">Docs</a> ·
-  <a href="#mcp-server">MCP server</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a> ·
-  <a href="LICENSE">MIT</a>
-</p>
-
----
-
-Quiver is an open-source, self-hosted system for developer marketing. It is for technical founders and small teams building developer tools. It keeps your positioning, audience, messaging and proof points in versioned product context, and connects them to the campaigns, drafts, customer research and results that come after. The next piece of work starts from that context, not from an empty chat.
-
-You can use it in the web app or from any MCP-compatible client. Both read and write the same records, so the history and the decisions stay in Quiver.
-
-Quiver holds these rules:
-
-- **Context has versions.** Product context is saved as versions. You can review any version and restore an earlier one.
-- **Changes to context are reviewed.** An agent that learns something new queues a proposed change with `propose_context_update`. Applying it is a separate, explicit step.
-- **You run it.** One deployment serves one team. The app, the Postgres database and the Anthropic account are yours.
+[Self-host](docs/self-hosting.md) · [Hosted Quiver](https://www.quivergtm.dev/) · [Product docs](https://www.quivergtm.dev/docs) · [MCP server](#mcp-server) · [Contributing](CONTRIBUTING.md)
 
 ## Quick start
 
-For a production deployment, follow [Self-hosting](#self-hosting). For a local checkout, use the steps in [Development](#development).
+Run Quiver locally with **Node.js 24 LTS**, npm, and a dedicated [Supabase](https://supabase.com/) project with no Auth users. Get an [Anthropic API key](https://console.anthropic.com/settings/keys) to try an AI session. For production, follow the [self-hosting guide](docs/self-hosting.md).
 
-1. Create a dedicated Supabase project. Do not reuse a project that already has users.
-2. Fork this repository and deploy it to Vercel, using the **Deploy with Vercel** button above or by importing your fork.
-3. Set the environment variables from the [reference table](#environment-variables) on the Vercel project. Generate each secret with `openssl rand -base64 32`.
-4. Apply the database migrations from a checkout of your fork, with `DATABASE_URL` and `DIRECT_URL` set in your shell:
+```bash
+git clone https://github.com/built-for-devs/quiver.git
+cd quiver
+npm ci
+cp .env.example .env
+```
 
-   ```bash
-   npm ci
-   npx prisma migrate deploy
-   ```
+Fill in the database, Supabase, and Anthropic values in the root `.env` using the [configuration reference](#environment-variables). In Supabase **Authentication → URL Configuration**, set the **Site URL** to `http://localhost:3000`. Use a separate Supabase project for development, not your production database.
 
-5. Open `/login` on your deployment, select **Create account**, and complete onboarding. That account becomes the admin.
+```bash
+npx prisma migrate deploy
+npm run dev
+```
 
-## What a session does
+Open [localhost:3000/login](http://localhost:3000/login), choose **Create account**, and use a password of at least 12 characters. Finish onboarding to become the workspace admin and save your first version of product context. Then start a **Strategy** session and ask Quiver to suggest a campaign for your audience. The reply streams in the app using the context you just saved.
 
-The web app runs five session modes: **Strategy**, **Create**, **Feedback**, **Analyze** and **Optimize**. Each session follows the same path:
+If you cannot sign in or reach onboarding, see [troubleshooting](docs/self-hosting.md#troubleshooting).
 
-1. **Assembles the prompt.** It takes the active product context, the skills for the selected mode, and the task's own evidence.
-2. **Adds evidence for the mode.** Create includes recent performance for the artifact type. Strategy and Create include featured research quotes and recently published content.
-3. **Saves the output as an artifact.** Artifacts belong to a campaign and move through explicit statuses. Each revision is kept.
+## What you can do
 
-The prompt assembly lives in [`lib/ai/session.ts`](lib/ai/session.ts) and [`lib/ai/skills.ts`](lib/ai/skills.ts).
-
-## What is in the self-hosted edition
-
-| Part | What it does |
+| Task | How Quiver helps |
 |---|---|
-| Product context | Versioned positioning, audience, messaging, evidence and hypotheses. Proposals are reviewed before they change the active context. |
-| Sessions and skills | The five session modes, each with the marketing skills loaded for the task. |
-| Campaigns and artifacts | Group sessions, research, content and results around an initiative. Revisions are saved. |
-| Customer research | Research entries, customer quotes that can be featured, and signals against active hypotheses. |
-| Content | Markdown with SEO and Open Graph fields, distribution records and dated metric snapshots. Published pieces are available through the [public Content API](#public-content-api). |
-| Performance | Logged metrics and qualitative results, a close-the-loop queue, and proposed context updates. |
-| MCP | Quiver tools for an external agent, through a [local stdio server or a remote HTTP endpoint](#mcp-server). |
-
-Quiver organizes the work. It does not generate and publish on its own, and it does not replace your publishing destination, CRM or analytics. The Content API lets your site fetch published records. It does not publish anything.
+| Keep your positioning current | Save versions of your positioning, audience, messaging, and evidence. Review proposed changes and restore earlier versions. |
+| Plan a campaign or draft content | Start a Strategy, Create, Feedback, Analyze, or Optimize session. Quiver assembles the prompt from product context, relevant Artemis skills, and task evidence. You can save a deliverable as a campaign artifact and keep its revisions. |
+| Learn from customers and results | Track research, feature customer quotes in Strategy and Create sessions, and log campaign results against your hypotheses. |
+| Publish on your own site | Keep Markdown, SEO metadata, distribution records, and performance snapshots in Quiver. Your site can fetch published pieces through the [Content API](#public-content-api). Quiver does not deploy content to your site. |
+| Work from an external agent | Connect an [MCP client](#mcp-server) to read context, retrieve skills, and, with full access, save work back to Quiver. |
 
 ## Self-hosted and hosted Quiver
 
-Two products come from this codebase:
+- **Self-hosted Quiver (this repository):** one team per deployment. You operate the app and Supabase project, supply an Anthropic key for AI features, and run database migrations when you upgrade.
+- **[Hosted Quiver](https://www.quivergtm.dev/):** a managed product with a separate subdomain for each workspace. Its source, billing, and Tasks feature are not in this repository.
 
-- **Self-hosted Quiver (this repository).** MIT licensed, single team. You create a Supabase project, a Vercel project and an Anthropic key, and you run the migrations and upgrades. It uses Supabase for authentication and Postgres, and an Anthropic key for every AI call. Its MCP server runs over stdio or over HTTP with a bearer token that you set.
-- **Hosted Quiver ([quivergtm.dev](https://www.quivergtm.dev/)).** A managed, multi-workspace product. Each workspace has its own subdomain, and billing, team management and provider keys are handled in the product. It is built from the same codebase, but it is a separate product. Its source is not in this repository, and changes do not move between the two automatically.
-
-The [editions comparison](https://www.quivergtm.dev/docs/quiver/deployment-and-billing) on the docs site lists what each edition includes. This repository does not include the hosted-only Tasks system or the hosted billing code. Choose the self-hosted edition if you want to run the infrastructure yourself. Choose hosted Quiver if you want a managed workspace and do not want to operate it.
+See the [editions comparison](https://www.quivergtm.dev/docs/quiver/deployment-and-billing) to choose an edition.
 
 ## Self-hosting
 
-This repository is the **MIT-licensed, single-team deployment**. You operate the app, the database and the Anthropic account.
-
-You need a [Supabase](https://supabase.com) project (Postgres and Auth), an [Anthropic API key](https://console.anthropic.com/settings/keys), and a Vercel project. The deploy button creates a deployment, but **you still need to configure the services and run the database migrations**.
-
-1. Fork this repository. Create a Supabase project and collect its connection strings, project URL and API keys.
-2. Generate a share-link secret with `openssl rand -base64 32`. Set the [environment variables](#environment-variables) on your Vercel project. In Supabase Auth URL Configuration, set **Site URL** to your deployment URL.
-3. Use the **Deploy with Vercel** button above, or import your fork into Vercel. Set `NEXT_PUBLIC_APP_URL` to your deployment URL.
-4. From a checkout of your fork, set `DATABASE_URL` and `DIRECT_URL` for that Supabase project. On an IPv4-only network, use the Supabase **Session pooler** connection string (port 5432) for `DIRECT_URL` instead of **Direct connection**. Then apply the migrations:
-
-   ```bash
-   npm ci
-   npx prisma migrate deploy
-   ```
-
-5. Open the deployment. While no account exists, the login page offers **Create account**. That account becomes the admin. Complete onboarding to create the first product-context version. Create the account before you share the URL. Once any account exists, the bootstrap door closes, and other people join by invitation.
-
-If the login page does not offer **Create account**, check that the Supabase Auth directory is empty and that every environment variable points at the same Supabase project.
-
-For local development, see [Development](#development) and [CONTRIBUTING.md](CONTRIBUTING.md). Do not commit environment files with credentials, and never expose the Supabase service-role key in client-side code.
+[Deploy Quiver on Vercel](docs/self-hosting.md) walks through provisioning Supabase, configuring Auth and Vercel, applying migrations, and claiming the first admin account. It also covers upgrades and common setup failures.
 
 ### Supabase Data API grants
 
-Quiver's server reads team membership and context versions through the Supabase Data API. Migration `0009_grant_middleware_reads` grants `SELECT` on `team_members` and `context_versions` to `service_role` when that role exists, which is the case on Supabase.
-
-If first sign-in shows **No Access** and the server logs a database permission error, run `npx prisma migrate deploy` as in step 4 to apply any pending migrations, including these grants. Then reload the app and continue onboarding. Do not create a second account.
-
-Migration `0009a_row_level_security` enables row-level security on every Quiver table, with no policies, so the `anon` and `authenticated` roles that the public anon key uses see nothing through the Data API. The app is unaffected: Prisma connects as the table owner and the service role bypasses RLS. If your `DATABASE_URL` uses a role that is neither the owner nor `BYPASSRLS`, grant it `BYPASSRLS` or connect as the owner.
-
-**Upgrading an existing install:**
-
-1. Check which role owns the tables: `select tableowner from pg_tables where schemaname = 'public' and tablename = 'artifacts';` On Supabase this is `postgres`.
-2. Run `npx prisma migrate deploy` with `DIRECT_URL` connected as that owner. `ALTER TABLE … ENABLE ROW LEVEL SECURITY` must run as the table's owner, so `0009a` fails under any other role.
-3. Check that the role in `DATABASE_URL` (the one the app uses) is the owner or has `BYPASSRLS`: `select rolname, rolbypassrls from pg_roles where rolname = current_user;` If it is neither, the app sees empty tables after the migration: grant it `BYPASSRLS` (`alter role <name> bypassrls;`, as a superuser) or connect as the owner.
-4. The middleware's reads use the service role, which bypasses RLS on Supabase, so nothing else changes.
+Keep the Supabase Data API enabled for the `public` schema. Quiver uses it to check team membership and active context. See [database permissions](docs/self-hosting.md#database-permissions) for the service-role grants and Prisma's table ownership requirements.
 
 ## Environment variables
 
-Copy [`.env.example`](.env.example) to a gitignored root `.env` for local work, or set the same keys in Vercel. The root `.env` is read by both Next.js and the Prisma CLI. The example file explains where to find each value.
+Copy [`.env.example`](.env.example) to a gitignored root `.env` for local work. Both Next.js and the Prisma CLI can read it; Prisma does not automatically load `.env.local`. For deployment, set these values in your hosting environment. Never commit real credentials or expose the Supabase service-role key to clients.
 
-| Variable | Required | Purpose |
+| Variable | Needed for | Value |
 |---|---|---|
-| `DATABASE_URL` | Yes | Pooled Postgres connection string for the app. |
-| `DIRECT_URL` | Yes | Direct Postgres connection for Prisma migrations: Supabase **Direct connection**, or the **Session pooler** on port 5432 from an IPv4-only network. Do not use the transaction pooler. |
-| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL. |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Supabase public (anon) key. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Yes | Server-only service-role key. Never expose it to clients. |
-| `ANTHROPIC_API_KEY` | Yes | Anthropic API key for the app's AI sessions. |
-| `NEXT_PUBLIC_APP_URL` | Yes | Your deployment URL, for example `https://your-domain.example`. |
-| `QUIVER_SHARE_SECRET` | Yes | Signs session share links. Generate it yourself. |
-| `MCP_AUTH_SECRET` | Yes in production | Full-access bearer token for `/api/mcp`. Without it, that endpoint refuses every full-access request outside local development, because it exposes writes and deletes. Use at least 32 random characters (`openssl rand -base64 48`); a shorter one is logged as a warning. |
-| `GITHUB_TOKEN` | No | Authenticates the GitHub API calls made when installing or refreshing a skill from GitHub, which anonymous calls limit to 60 an hour. A fine-grained token with no permissions is enough for public repositories. Sent only to `api.github.com`. |
-| `MCP_READONLY_SECRET` | No | Second bearer token for `/api/mcp` that can only list and call read tools (`get_*`, `list_*`). Unset means no read-only token is accepted. Works with or without `MCP_AUTH_SECRET`. |
-| `CRON_SECRET` | Yes in production | Bearer token Vercel sends to `/api/cron/pattern-report`. Without it the job returns 200 and does nothing, so the monthly pattern report never runs. |
+| `DATABASE_URL` | App and stdio MCP | Prisma runtime connection. On Vercel, use the Supabase **Transaction pooler** URI with `pgbouncer=true` as a query parameter. |
+| `DIRECT_URL` | Database migrations | Supabase **Direct connection**, or **Session pooler** on port 5432 from an IPv4-only network. Do not use the Transaction pooler for migrations. |
+| `NEXT_PUBLIC_SUPABASE_URL` | Web app | Supabase project URL. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Web app | Supabase public `anon` key. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Web app | Server-only Supabase `service_role` key. |
+| `ANTHROPIC_API_KEY` | AI features | Key for sessions, research analysis, and other AI features. |
+| `NEXT_PUBLIC_APP_URL` | Production redirects and discovery | Public app origin. App redirects default to `http://localhost:3000`. |
+| `QUIVER_SHARE_SECRET` | Session share links | Separate random secret. Generate it with `openssl rand -base64 32`. |
+| `CRON_SECRET` | Production pattern reports | Bearer token for `/api/cron/pattern-report`. If it is missing in production, the route returns HTTP 200 with an error body and does not run the report. |
+| `MCP_AUTH_SECRET` | Full-access HTTP MCP in production | Bearer token for the full tool set. Generate it with `openssl rand -base64 48`; values under 32 characters trigger a warning. |
+| `MCP_READONLY_SECRET` | Read-only HTTP MCP | Separate bearer token with an explicit tool allowlist. Generate a different value from the full-access token. |
+| `MCP_TRUST_PROXY_HEADERS` | Optional HTTP MCP proxy setup | Set to `true` only behind a proxy that overwrites client IP headers. See [remote HTTP](#remote-http-endpoint). |
+| `QUIVER_SKILLS_DIR` | Optional skill catalog override | Absolute path to an alternate catalog. Normally Quiver uses the vendored catalog. |
+| `GITHUB_TOKEN` | Optional GitHub skill installs and refreshes | Raises the GitHub API rate limit. A fine-grained token with no permissions is enough for public repositories. Sent only to `api.github.com`. |
 
-`ANTHROPIC_API_KEY` is also optional for the stdio MCP server. Without it, `log_performance` still stores results and skips AI synthesis.
+The stdio server can log performance without `ANTHROPIC_API_KEY`; it skips AI synthesis in that case.
 
 ## Public Content API
 
-Your site can fetch published content as JSON and render it however you like:
-
-```txt
-GET /api/public/content/[slug]   # one published piece, with markdown and SEO/OG fields
-GET /api/public/content          # paginated list of published pieces
+```text
+GET /api/public/content
+GET /api/public/content/[slug]
 ```
 
-The list accepts `contentType`, `limit` (default `20`, maximum `50`) and `offset` (default `0`). Both endpoints are public and limited to 60 requests per minute per IP. The limiter is in memory, so each app instance counts separately. Drafts are not returned. See [`app/api/public/content`](app/api/public/content) for the implementation, and the [Content API page](https://www.quivergtm.dev/docs/quiver/content-api) on the docs site.
+The list returns `{ items, limit, offset }` and accepts `contentType`, `limit` (default 20, maximum 50), and `offset` (default 0). The detail endpoint includes Markdown and SEO and Open Graph fields, or returns `404` if the piece is missing or unpublished. The endpoints do not require authentication and share an in-memory limit of 60 requests per minute per IP per app instance. See the [Content API reference](https://www.quivergtm.dev/docs/quiver/content-api).
 
 ## MCP server
 
-Quiver exposes its context, campaigns, artifacts, content, research, sessions and performance as MCP tools. An external client can save research after a call, or log campaign results from an agent that also has your analytics tools. Quiver does not connect to those tools for you. Your client does.
+Quiver supports local stdio and remote Streamable HTTP. Both give clients access to the same workspace records. Try `list_skills` after connecting to confirm that your client can see the vendored Artemis catalog.
 
 ### Local stdio server
 
-Build the server from the repository root:
+From the repository root, build with Node.js 24 LTS. Apply the database migrations before connecting. If you already installed the root dependencies, skip the first command.
 
 ```bash
-npm ci               # repository root first
+npm ci
 cd mcp
-npm ci               # mcp/ has its own lockfile
-npm run build        # runs prisma generate itself
+npm ci
+npm run build
 ```
 
-Point Claude Desktop, Cursor or another stdio MCP client at the absolute path to `mcp/dist/index.js`, and give it the database connection string:
+In a client that accepts `mcpServers` configuration, point it to the built server:
 
 ```json
 {
@@ -174,77 +114,54 @@ Point Claude Desktop, Cursor or another stdio MCP client at the absolute path to
 }
 ```
 
-Treat the database connection string as a credential. The skill tools (`list_skills`, `get_skill`) read the vendored Artemis catalog from the `skills/` directory of the same checkout, found relative to `mcp/dist/index.js`, so the client can start the server from any directory. To use a catalog somewhere else, set `QUIVER_SKILLS_DIR` to its absolute path. If the catalog has no `conventions/SKILL.md`, the server exits at startup and says which path it checked.
+Stdio is full access and uses the database credentials, not the HTTP bearer tokens. Keep the connection string private. If your client cannot find Node on its `PATH`, use the absolute path to the Node binary. The built server looks for `skills/` in the same checkout regardless of the client's working directory. Set `QUIVER_SKILLS_DIR` only if you need to point it somewhere else.
 
 ### Remote HTTP endpoint
 
-The Next.js app serves Streamable HTTP at `https://<your-domain>/api/mcp`. **Set `MCP_AUTH_SECRET` before deploying.** Clients send `Authorization: Bearer <your-secret>`.
+Configure your client's Streamable HTTP connector with `https://<your-domain>/api/mcp` and `Authorization: Bearer <your-secret>`. The public discovery document at `/.well-known/ai-catalog.json` advertises the endpoint without credentials.
 
-Agents can discover the endpoint from `https://<your-domain>/.well-known/ai-catalog.json`, which is public and names no secret.
+- Set `MCP_AUTH_SECRET` for full access, including writes and deletes. Give it only to trusted clients. `propose_context_update` queues a proposal; `apply_context_update` immediately creates a new active context version.
+- Set `MCP_READONLY_SECRET` for clients that should only read. They see the tools in the [read-only allowlist](mcp/lib/read-only-tools.ts) and receive `403` if they call another tool. You can enable read-only access without setting the full-access secret.
+- Without either token configured, the endpoint rejects requests in production. In development, an unset full-access token permits unauthenticated full access, so keep the dev server off untrusted networks.
 
-To share read access without write access, set `MCP_READONLY_SECRET` too. A client that sends that token sees only the read tools listed in [`mcp/lib/read-only-tools.ts`](mcp/lib/read-only-tools.ts), and any other `tools/call` gets a 403. Without either secret, nothing outside local development gets in.
-
-After 30 requests with a wrong token in a minute, the endpoint answers that client with 429 until the minute ends. A valid token is never refused this way. The client is the address the hosting platform reports, which Vercel sets.
-
-**A self-hosted install behind `next start` has no brute-force limit unless you set `MCP_TRUST_PROXY_HEADERS=true`.** `next start` does not report a client address, and Quiver does not throttle requests it cannot attribute. A long random `MCP_AUTH_SECRET` is then the only protection against guessing.
-
-To turn the limit on, put Quiver behind a reverse proxy that **overwrites** `X-Forwarded-For` with the address it received the request from, then set `MCP_TRUST_PROXY_HEADERS=true`. The proxy must replace the header, not append to it: the throttle reads the first address in the header, and an appended header still starts with whatever the caller sent. In nginx:
-
-```nginx
-location / {
-    proxy_pass http://127.0.0.1:3000;
-    proxy_set_header X-Forwarded-For $remote_addr;
-    proxy_set_header X-Real-IP $remote_addr;
-}
-```
-
-Do not use `$proxy_add_x_forwarded_for`, which appends. Leave `MCP_TRUST_PROXY_HEADERS` unset when nothing in front of Quiver overwrites the header, because any caller can send it.
-
-`propose_context_update` queues a change for review. `apply_context_update` changes the active context immediately and creates a version, so use it only when a person has directed the change. Connect only clients you trust. The tool groups are defined in [`mcp/tools`](mcp/tools).
-
-## Built with
-
-Next.js 14 · TypeScript · Tailwind CSS and shadcn/ui · Supabase Postgres · Prisma · Anthropic SDK · Vitest · Vercel
+Vercel supplies a client address for the per-process failed-authentication throttle. Plain `next start` does not, so use the [reverse proxy guidance](docs/self-hosting.md#remote-mcp-behind-a-reverse-proxy) if you serve HTTP MCP from your own Node.js host.
 
 ## Development
 
-Use a recent Node.js LTS release. Set up a local checkout as described in [CONTRIBUTING.md](CONTRIBUTING.md), then run the checks below.
+Follow the [quick start](#quick-start) to set up a local checkout. Run the same type, test, and build checks as CI:
 
 ```bash
-npm ci
-npx tsc --noEmit    # type check
-npm test            # vitest run
-npm run lint        # next lint
-npm run build       # prisma generate, then next build
-npm run dev         # local app on http://localhost:3000
+npx tsc --noEmit
+npm test
+npm run build
 ```
 
-The MCP server has its own package:
+The build generates Prisma Client, builds and lints the Next.js app, then checks that the vendored catalog is included in the deploy output. The stdio server has its own [build instructions](#local-stdio-server).
 
-```bash
-cd mcp && npm install && npm run build
-```
+## Architecture
 
-Layout:
+Next.js serves the web app, the Content API, and the HTTP MCP endpoint. HTTP and stdio MCP register the same tool groups and use the same Prisma data layer. Supabase supplies authentication and Postgres. In-app AI calls go to Anthropic, and the vendored Artemis catalog ships with the deployment without a runtime download.
 
-```
-app/          Next.js routes: (app) pages, (auth), (onboarding), api/
-components/   shadcn/ui primitives and feature components
-lib/          AI sessions, database access, rate limiting, public content
-mcp/          stdio MCP server: tools, lib, and its own build
-prisma/       schema and checked-in migrations
-skills/       the vendored Artemis catalog, pinned in skills/PINNED_VERSION
+```text
+app/          Next.js pages and API routes
+components/   UI primitives and feature components
+lib/          Prompt assembly, data access, and shared application logic
+mcp/          Shared MCP tools and the stdio entry point
+prisma/       Database schema and checked-in migrations
+skills/       Vendored Artemis catalog, pinned in skills/PINNED_VERSION
 __tests__/   Vitest suites
 ```
 
+See [SPEC.md](SPEC.md) for the product model and [CONTRIBUTING.md](CONTRIBUTING.md) for the PR checklist and how to update skills.
+
 ## Contributing
 
-Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers local setup, tests, the PR checklist and adding skills. [SPEC.md](SPEC.md) describes the product model.
+[Report a bug or suggest a feature](https://github.com/built-for-devs/quiver/issues), or follow the [contribution guide](CONTRIBUTING.md) to open a pull request.
 
 ## Security
 
-Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
+Report vulnerabilities privately using [SECURITY.md](SECURITY.md).
 
 ## License
 
-Quiver's source is [MIT licensed](LICENSE). The vendored [`skills/`](skills) directory is the [Artemis catalog](https://github.com/built-for-devs/artemis) under its own [MIT license](skills/LICENSE), and [NOTICE](NOTICE) explains the split.
+Quiver is [MIT licensed](LICENSE). The vendored [Artemis catalog](https://github.com/built-for-devs/artemis) has its own [MIT license](skills/LICENSE). See [NOTICE](NOTICE) for third-party attribution.
