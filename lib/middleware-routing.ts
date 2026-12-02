@@ -17,6 +17,8 @@
 // `/api/auth/bootstrap` creates the first account on a fresh install, and
 // closes itself the moment one exists — it has to be reachable before
 // anyone can sign in, because signing in is the thing it makes possible.
+// `/.well-known` holds discovery files (the AI Catalog), which agents read
+// before they have any credential.
 export const PUBLIC_ROUTES = [
   '/login',
   '/invite',
@@ -24,6 +26,7 @@ export const PUBLIC_ROUTES = [
   '/api/public',
   '/api/mcp',
   '/api/auth/bootstrap',
+  '/.well-known',
 ];
 
 /** Routes that require auth but NOT team membership (pre-membership flows) */
