@@ -4,10 +4,21 @@
  * entry, this deployment's MCP endpoint, as an inline MCP server card.
  */
 
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, afterAll } from 'vitest';
 import { aiCatalog, handleAiCatalog, AI_CATALOG_MEDIA_TYPE, MCP_SERVER_CARD_MEDIA_TYPE } from '@/lib/mcp/ai-catalog';
 import { GET, OPTIONS } from '@/app/.well-known/ai-catalog.json/route';
 import { matchesRoute, PUBLIC_ROUTES } from '@/lib/middleware-routing';
+
+// These tests derive the origin from the request, so they run with no
+// configured base URL, whatever the environment sets (CI sets one).
+const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+beforeEach(() => {
+  delete process.env.NEXT_PUBLIC_APP_URL;
+});
+afterAll(() => {
+  if (configuredAppUrl === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
+  else process.env.NEXT_PUBLIC_APP_URL = configuredAppUrl;
+});
 
 describe('aiCatalog', () => {
   it('lists the MCP endpoint of the host it is served on as the one entry', () => {
