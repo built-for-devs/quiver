@@ -4,7 +4,7 @@
  * entry, this deployment's MCP endpoint, as an inline MCP server card.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { aiCatalog, handleAiCatalog, AI_CATALOG_MEDIA_TYPE, MCP_SERVER_CARD_MEDIA_TYPE } from '@/lib/mcp/ai-catalog';
 import { GET, OPTIONS } from '@/app/.well-known/ai-catalog.json/route';
 import { matchesRoute, PUBLIC_ROUTES } from '@/lib/middleware-routing';
@@ -30,6 +30,32 @@ describe('aiCatalog', () => {
     const doc = aiCatalog('http://localhost:3000/.well-known/ai-catalog.json?x=1');
     expect(doc.entries[0].data.remotes[0].url).toBe('http://localhost:3000/api/mcp');
     expect(doc.entries[0].identifier).toBe('urn:air:localhost:quiver:mcp');
+  });
+});
+
+describe('the configured base URL', () => {
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_APP_URL;
+  });
+
+  it('uses NEXT_PUBLIC_APP_URL when set, whatever Host the request carries', () => {
+    process.env.NEXT_PUBLIC_APP_URL = 'https://quiver.example.org/';
+    const doc = aiCatalog('https://attacker.example/.well-known/ai-catalog.json');
+    expect(doc.entries[0].data.remotes[0].url).toBe('https://quiver.example.org/api/mcp');
+    expect(doc.entries[0].identifier).toBe('urn:air:quiver.example.org:quiver:mcp');
+  });
+
+  it('falls back to the request origin and says the response varies by Host', async () => {
+    const res = await GET(new Request('https://quiver.example.org/.well-known/ai-catalog.json'));
+    expect(res.headers.get('vary')).toMatch(/Host/);
+    process.env.NEXT_PUBLIC_APP_URL = 'https://quiver.example.org';
+    const fixed = await GET(new Request('https://quiver.example.org/.well-known/ai-catalog.json'));
+    expect(fixed.headers.get('vary')).toBeNull();
+  });
+
+  it('ignores a base URL that is not http(s)', () => {
+    process.env.NEXT_PUBLIC_APP_URL = 'javascript:alert(1)';
+    expect(aiCatalog('https://quiver.example.org/x').entries[0].data.remotes[0].url).toBe('https://quiver.example.org/api/mcp');
   });
 });
 

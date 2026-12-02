@@ -610,7 +610,7 @@ Every MCP tool call, prompt and resource read passes these caps before its handl
 
 ### Discovery
 
-`GET /.well-known/ai-catalog.json` is public and lists this deployment's MCP endpoint (`<origin>/api/mcp`) as one inline MCP server card, in the AI Catalog draft format (specVersion 0.9), so an agent that lands on the domain can find the connector. It names no secret; calling the endpoint still needs the bearer token.
+`GET /.well-known/ai-catalog.json` is public and lists this deployment's MCP endpoint (`<origin>/api/mcp`, where the origin is `NEXT_PUBLIC_APP_URL` when set, else the request's, with `Vary: Host`) as one inline MCP server card, in the AI Catalog draft format (specVersion 0.9), so an agent that lands on the domain can find the connector. It names no secret; calling the endpoint still needs the bearer token.
 
 ### `propose_context_update` vs `apply_context_update`
 
