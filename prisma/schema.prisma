@@ -99,6 +99,8 @@ model Artifact {
   tags             String[]
   /// The latest rubric score: { value, max, rubric_output_type, reason, sure_no_hits, scoredAt, scoredBy }.
   score            Json?
+  /// The run (`agent_runs.id`) that produced it, from MCP save_artifact `run_id`. Loose reference, no foreign key.
+  runId            String?
   createdBy        String
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
@@ -111,6 +113,7 @@ model Artifact {
   performanceLogs PerformanceLog[]
   contentPieces   ContentPiece[]
 
+  @@index([runId])
   @@map("artifacts")
 }
 
@@ -238,6 +241,8 @@ model ContentPiece {
   artifactId        String?
   contextVersionId  String?
   createdBy         String
+  /// The run (`agent_runs.id`) that produced it, from MCP save_content `run_id`. Loose reference, no foreign key.
+  runId             String?
 
   campaign        Campaign?               @relation(fields: [campaignId], references: [id])
   parentContent   ContentPiece?           @relation("ContentRepurpose", fields: [parentContentId], references: [id])
@@ -248,6 +253,7 @@ model ContentPiece {
   metricSnapshots ContentMetricSnapshot[]
 
   @@index([status])
+  @@index([runId])
   @@map("content_pieces")
 }
 

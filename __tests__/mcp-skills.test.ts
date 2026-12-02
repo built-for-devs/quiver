@@ -21,6 +21,10 @@ vi.mock('@anthropic-ai/sdk', () => {
 });
 vi.mock('@/lib/db/artifacts', () => ({ getArtifacts: (...a: unknown[]) => h.getArtifacts(...a) }));
 vi.mock('@/lib/db/integrations', () => ({ getIntegrations: () => h.getIntegrations() }));
+vi.mock('@/lib/db/agent-runs', () => ({
+  startRun: async () => ({ runId: 'run_t', expiredRunIds: [], lockExpiredDecisionIds: [] }),
+  getRun: async () => null,
+}));
 vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
   // Shaped like the SDK's ResourceTemplate (listCallback), so the assertions
   // hold whichever copy of the SDK a module resolves.
@@ -200,7 +204,7 @@ describe('get_skill', () => {
     const body = JSON.parse(text);
     expect(Object.keys(body)).toEqual([
       'name', 'kind', 'catalog_version', 'conventions', 'skill', 'quiver_tools',
-      'template', 'rubric', 'example', 'adapters', 'resources',
+      'template', 'rubric', 'example', 'adapters', 'resources', 'run_id', 'expired_run_ids',
     ]);
     expect(body.conventions).toBe(CONVENTIONS);
     expect(body.skill).toContain('# Positioning memo');
@@ -209,6 +213,8 @@ describe('get_skill', () => {
     expect(body.example).toContain('Lumen');
     expect(body.resources).toContainEqual({ uri: 'artemis://skills/positioning-memo/references/method.md', kind: 'reference' });
     expect(body.quiver_tools).toEqual(expect.arrayContaining(['get_context', 'get_rubric', 'save_artifact', 'create_decision']));
+    expect(body.run_id).toBe('run_t');
+    expect(body.expired_run_ids).toEqual([]);
   });
 
   it('lists only the Quiver tools the caller can call: read tools for the read-only key', async () => {
@@ -239,6 +245,7 @@ describe('get_skill', () => {
   it('loads an adapter with no run and no rubric', async () => {
     const body = JSON.parse((await call(server(), 'get_skill', { name: 'crm-hubspot' })).text);
     expect(body.kind).toBe('adapter');
+    expect(body.run_id).toBeNull();
     expect(body.template).toBeNull();
     expect(body.rubric).toBeNull();
   });

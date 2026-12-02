@@ -173,6 +173,7 @@ Do not pause for: UI components, API routes, lib utilities, types, bug fixes, de
 - The conventions text goes above every skill body, every time. The workspace's rubric artifact for the output type wins over the shipped rubric file.
 - `quiver_tools` is the skill's `artemis-quiver-tools` metadata when present, else every Quiver tool named in SKILL.md in backticks or as a call; the list is filtered to the tools the caller's role can call (`canCallTool`). `quiverToolNames()` in `mcp/lib/register-tools.ts` records every tool name on a stub.
 - A prompt's `audience` is checked to be a slug before it is put into the prompt text.
+- `get_skill` of a skill opens a run through `startRun` (`startedBy: 'mcp'`); a refused runner run is returned in the payload, never as a tool error. The read-only key opens no run, so `get_skill` stays a read for it. `artifacts.runId` and `content_pieces.runId` are loose references to `agent_runs.id`, checked by `mcp/lib/run-id.ts` before the write.
 
 ### Dark mode decisions
 

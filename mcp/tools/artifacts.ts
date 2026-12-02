@@ -13,6 +13,7 @@ import {
 } from '@/lib/db/artifacts';
 import { checkArtifactContent } from '@/lib/artifacts/rubric';
 import { artifactScoreSchema, toStoredScore } from '@/lib/artifacts/score';
+import { resolveRunId } from '../lib/run-id.js';
 import { text, error } from '../lib/response.js';
 import { resolveCampaignId } from '../lib/resolvers.js';
 
@@ -156,9 +157,12 @@ export function registerArtifactTools(server: McpServer) {
         .describe('Campaign name (case-insensitive partial match)'),
       tags: z.array(z.string()).optional().describe('Tags'),
       skill_used: z.string().optional().describe('Skill used to generate this artifact'),
+      run_id: z.string().trim().min(1).max(64).optional().describe('The run_id get_skill returned; stored on the artifact'),
     },
-    async ({ title, type, content, campaign_id, campaign_name, tags, skill_used }) => {
+    async ({ title, type, content, campaign_id, campaign_name, tags, skill_used, run_id }) => {
       try {
+        const runLookup = await resolveRunId(run_id);
+        if ('error' in runLookup) return error(runLookup.error);
         const resolvedCampaignId = await resolveCampaignId(
           campaign_id,
           campaign_name,
@@ -204,6 +208,7 @@ export function registerArtifactTools(server: McpServer) {
           campaignId: resolvedCampaignId!,
           tags,
           skillUsed: skill_used,
+          runId: run_id,
           createdBy: 'mcp',
         });
         return text(JSON.stringify(artifact, null, 2));
