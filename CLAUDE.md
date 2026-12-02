@@ -149,6 +149,12 @@ Do not pause for: UI components, API routes, lib utilities, types, bug fixes, de
 - A read-modify-write of a key runs under `withWorkspaceLock(LOCK_NAMES.settings, …)` with the transaction client passed to `readSetting`/`writeSetting`.
 - The integrations config never holds credentials: `validateIntegration` refuses a mapping that looks like a key or token, and reserved object names (`__proto__`, `constructor`, …) are refused on write and skipped on read.
 
+### Run state decisions
+
+- `lib/agent/run-rules.ts` decides a start (pure); `lib/db/agent-runs.ts` is the only writer of `agent_runs` and `agent_jobs`. Every start runs under `withWorkspaceLock(LOCK_NAMES.runs, …)`.
+- Only `host: "runner"` takes a job's lock and can be refused (`hostTakesLock`). `claude-app` and `scheduled` runs hold no lock, never block a runner run, and never count as its "already ran today".
+- The lock-expired decision is raised by `startRun` itself as a system decision (exempt from the pending cap), after the lock's transaction commits; a failure to raise it never fails the start.
+
 ### Dark mode decisions
 
 - Tailwind dark mode is class-based (`darkMode: ['class']`).
@@ -158,7 +164,7 @@ Do not pause for: UI components, API routes, lib utilities, types, bug fixes, de
 
 ## MCP server quick reference
 
-- Tool groups registered in both stdio and HTTP MCP servers: context, campaign, artifact, session, performance, workspace, research, content, rubric, decision, integrations. Both servers register them through `registerAllTools` in `mcp/lib/register-tools.ts`; add a new group there, not in either entrypoint.
+- Tool groups registered in both stdio and HTTP MCP servers: context, campaign, artifact, session, performance, workspace, research, content, rubric, decision, integrations, run state. Both servers register them through `registerAllTools` in `mcp/lib/register-tools.ts`; add a new group there, not in either entrypoint.
 - Stdio entrypoint: `mcp/index.ts`.
 - HTTP entrypoint: `app/api/mcp/route.ts`.
 - Build command for stdio server artifact: `cd mcp && npm install && npx prisma generate && npm run build`.
