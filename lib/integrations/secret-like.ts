@@ -35,8 +35,10 @@
  *   - In a URL, a path segment of digits only is a record id, not a key.
  *   - Also refused anywhere in a value: a dashed UUID, credentials in a URL
  *     (`scheme://user:password@host`) and a PEM header in any case.
- *   - Base64 with `/` or `+` is judged whole as well as run by run, so a short
- *     key is not cut into runs too short to judge.
+ *   - Base64 with `/` or `+`, and base64url with `-` or `_` that mixes cases
+ *     and digits, is judged whole as well as run by run, so a short key is not
+ *     cut into runs too short to judge.
+ *   - URL credentials made only of `{…}` or `{{…}}` placeholders are a template.
  *   - A Stripe id after a word prefix (`stripe_price_…`) is a reference.
  *     Upper-case runs made wholly of known acronyms (`SQLMQLSALPQL`) read as words.
  *   - Known in its limits: a random key that happens to read as words, or a
@@ -80,7 +82,17 @@ const SLACK_WEBHOOK = /hooks\.slack\.com\/(?:services|workflows|triggers)\//i;
 /** A PEM block header: private keys and other key material. */
 const PEM_HEADER = /-----BEGIN [A-Z0-9 ]+-----/i;
 /** Credentials in a URL's authority: `scheme://user:password@host`. */
-const URL_CREDENTIALS = /[a-z][a-z0-9+.-]*:\/\/[^\s/?#@:]+:[^\s/?#@]+@/i;
+const URL_CREDENTIALS = /[a-z][a-z0-9+.-]*:\/\/([^\s/?#@:]+):([^\s/?#@]+)@/gi;
+/** Userinfo made only of template placeholders: `{user}`, `{{password}}`. */
+const PLACEHOLDERS_ONLY = /^(?:\{\{[^{}]+\}\}|\{[^{}]+\})+$/;
+
+/** Whether a URL in the value carries a user and password that are not just placeholders. */
+function hasUrlCredentials(value: string): boolean {
+  for (const [, user, password] of Array.from(value.matchAll(URL_CREDENTIALS))) {
+    if (!(PLACEHOLDERS_ONLY.test(user) && PLACEHOLDERS_ONLY.test(password))) return true;
+  }
+  return false;
+}
 /** A dashed UUID anywhere in a value, with or without word characters around it. */
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const URL_VALUE = /^https?:\/\//i;
@@ -312,11 +324,23 @@ const SHORT_BASE64 = /^(?=.*[+/])[A-Za-z0-9+/]{20,}={0,2}$/;
  * also judged whole, with those characters removed: a path of words
  * (`contact/properties/email`) still reads as words; a key does not.
  */
-function randomBase64Piece(piece: string, isUrl: boolean): boolean {
-  if (isUrl || !SHORT_BASE64.test(piece)) return false;
-  // A path segment of digits only is a record id, not part of a key.
-  const words = piece.split(/[+/=]+/).filter((part) => !/^[0-9]+$/.test(part)).join('');
+/** A piece in base64url characters, 20 or more long, with a `-` or `_` in it. */
+const SHORT_BASE64URL = /^(?=.*[-_])[A-Za-z0-9_-]{20,}$/;
+
+/** The piece without its separators and digit-only segments, judged as one run. */
+function randomJoined(piece: string, separators: RegExp): boolean {
+  // A segment of digits only is a record id or a number, not part of a key.
+  const words = piece.split(separators).filter((part) => !/^[0-9]+$/.test(part)).join('');
   return randomRun(words, false, MIN_JOINED_BASE64);
+}
+
+function randomBase64Piece(piece: string, isUrl: boolean): boolean {
+  if (isUrl) return false;
+  if (SHORT_BASE64.test(piece)) return randomJoined(piece, /[+/=]+/);
+  // base64url: judged whole only when it mixes cases and digits, as keys do;
+  // snake_case and kebab-case names are left to the run-by-run check.
+  const mixed = /[a-z]/.test(piece) && /[A-Z]/.test(piece) && /[0-9]/.test(piece);
+  return mixed && SHORT_BASE64URL.test(piece) && randomJoined(piece, /[-_]+/);
 }
 
 function secretPart(part: string, isUrl: boolean): boolean {
@@ -345,7 +369,7 @@ function secretPiece(piece: string, isUrl: boolean): boolean {
  */
 export function looksLikeSecret(value: string): boolean {
   const v = value.trim();
-  if (BEARER.test(v) || PEM_HEADER.test(v) || URL_CREDENTIALS.test(v) || SLACK_WEBHOOK.test(v) || UUID.test(v)) return true;
+  if (BEARER.test(v) || PEM_HEADER.test(v) || hasUrlCredentials(v) || SLACK_WEBHOOK.test(v) || UUID.test(v)) return true;
   const isUrl = URL_VALUE.test(v);
   return v
     .split(PIECE_SEPARATORS)

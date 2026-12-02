@@ -332,3 +332,44 @@ describe('secret check: short base64', () => {
     }
   });
 });
+
+describe('secret check: URL placeholders and base64url', () => {
+  it('accepts URL userinfo made only of {…} or {{…}} placeholders', () => {
+    const at = '@';
+    for (const value of [
+      `https://{user}:{password}${at}api.example.test/v1`,
+      `postgres://{{db_user}}:{{db_password}}${at}db.example.test:5432/app`,
+      `https://{user}:{{token}}${at}example.test`,
+    ]) {
+      expect(looksLikeSecret(value), value).toBe(false);
+    }
+    expect(looksLikeSecret(`https://{user}:${'hunter'}2${at}example.test`)).toBe(true);
+  });
+
+  it('refuses at least 98% of random base64url of 20 to 31 characters that contains - or _', () => {
+    const URL_SAFE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const next = seededRandom(42);
+    const samples = Array.from({ length: 1000 }, () => {
+      const body = randomString(next, 20 + Math.floor(next() * 12), URL_SAFE);
+      if (/[-_]/.test(body)) return body;
+      const at = Math.floor(next() * body.length);
+      return body.slice(0, at) + (next() < 0.5 ? '-' : '_') + body.slice(at + 1);
+    });
+    const caught = samples.filter((s) => looksLikeSecret(s)).length;
+    expect(caught / samples.length, samples.filter((s) => !looksLikeSecret(s)).slice(0, 5).join(', ')).toBeGreaterThanOrEqual(0.98);
+  });
+
+  it('still accepts snake_case and kebab-case names with digits and mixed case', () => {
+    for (const name of [
+      'Custom_Field_2024_Q1_Revenue',
+      'first-touch-utm-campaign-2025',
+      'Lead_Score_V2_Enterprise_Accounts',
+      'billing-address-line2-override',
+      'Opportunity_Stage_3_Entered_At',
+      'event-properties-plan-tier-v3',
+      'HubSpot_Owner_Assigned_Date_Time',
+    ]) {
+      expect(looksLikeSecret(name), name).toBe(false);
+    }
+  });
+});
