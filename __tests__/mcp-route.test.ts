@@ -39,7 +39,7 @@ vi.mock('@/lib/utils', () => ({
 }));
 
 // Controllable transport mock so error-handling tests can make it throw
-const mockHandleRequest = vi.fn<[Request], Promise<Response>>().mockResolvedValue(
+const mockHandleRequest = vi.fn<[Request, unknown?], Promise<Response>>().mockResolvedValue(
   Response.json({ jsonrpc: '2.0', result: {}, id: 1 }),
 );
 
@@ -79,8 +79,8 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
 
 vi.mock('@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js', () => {
   class MockWebStandardStreamableHTTPServerTransport {
-    handleRequest(req: Request) {
-      return mockHandleRequest(req);
+    handleRequest(req: Request, options?: unknown) {
+      return options === undefined ? mockHandleRequest(req) : mockHandleRequest(req, options);
     }
   }
   return {
@@ -90,6 +90,8 @@ vi.mock('@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js', () => {
 });
 
 // ── Route handlers ────────────────────────────────────────────────────────────
+
+import { resetDoorCountersForTests } from '@/lib/mcp/door-counter';
 
 let GET: (req: Request) => Promise<Response>;
 let POST: (req: Request) => Promise<Response>;
@@ -103,6 +105,7 @@ beforeAll(async () => {
 });
 
 afterEach(() => {
+  resetDoorCountersForTests();
   mockHandleRequest.mockReset();
   mockHandleRequest.mockResolvedValue(
     Response.json({ jsonrpc: '2.0', result: {}, id: 1 }),
@@ -125,6 +128,7 @@ describe('authentication', () => {
     const res = await POST(new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer super-secret-123' },
+        body: '{}',
       }));
     expect(res.status).toBe(401);
     expect(mockHandleRequest).not.toHaveBeenCalled();
@@ -135,6 +139,7 @@ describe('authentication', () => {
     const res = await POST(new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer super-secret-123' },
+        body: '{}',
       }));
     const body = (await res.json()) as { hint?: string };
     expect(body.hint).toContain('not set on this deployment');
@@ -146,6 +151,7 @@ describe('authentication', () => {
       new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer super-secret-123' },
+        body: '{}',
       }),
     );
     expect(res.status).toBe(200);
@@ -165,6 +171,7 @@ describe('authentication', () => {
       new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer wrong-token' },
+        body: '{}',
       }),
     );
     expect(res.status).toBe(401);
@@ -177,6 +184,7 @@ describe('authentication', () => {
       new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Basic dXNlcjpwYXNz' },
+        body: '{}',
       }),
     );
     expect(res.status).toBe(401);
@@ -189,6 +197,7 @@ describe('authentication', () => {
       new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer super-secret-123' },
+        body: '{}',
       }),
     );
     expect(res.status).toBe(200);
@@ -239,7 +248,8 @@ describe('method routing', () => {
       },
     });
     await POST(req);
-    expect(mockHandleRequest).toHaveBeenCalledWith(req);
+    // The body is read once, capped, and handed to the transport parsed.
+    expect(mockHandleRequest).toHaveBeenCalledWith(req, { parsedBody: expect.objectContaining({ method: 'initialize', id: 1 }) });
   });
 
   it('routes DELETE requests to the transport', async () => {
@@ -264,6 +274,7 @@ describe('error handling', () => {
     const res = await POST(new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer super-secret-123' },
+        body: '{}',
       }));
     expect(res.status).toBe(500);
     const body = await res.json();
@@ -276,6 +287,7 @@ describe('error handling', () => {
     const res = await POST(new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer super-secret-123' },
+        body: '{}',
       }));
     // Body must be parseable JSON, not empty
     const text = await res.text();
@@ -288,6 +300,7 @@ describe('error handling', () => {
     const res = await POST(new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer super-secret-123' },
+        body: '{}',
       }));
     expect(res.status).toBe(500);
     const body = await res.json();
@@ -400,6 +413,7 @@ describe('read-only key', () => {
       new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' },
+        body: '{}',
       }),
     );
     expect(res.status).toBe(401);
@@ -451,6 +465,7 @@ describe('read-only key', () => {
       new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'bearer readonly-secret-456' },
+        body: '{}',
       }),
     );
     expect(res.status).toBe(401);
@@ -469,5 +484,105 @@ describe('read-only key', () => {
     const res = await POST(rpc('readonly-secret-456', LIST));
     expect(res.status).toBe(200);
     expect(lastRegisteredTools).not.toContain('save_artifact');
+  });
+});
+
+// ── Request hardening ─────────────────────────────────────────────────────────
+
+describe('request hardening', () => {
+  const auth = { Authorization: 'Bearer full-secret-123', 'Content-Type': 'application/json' };
+  beforeEach(() => {
+    process.env.MCP_AUTH_SECRET = 'full-secret-123';
+  });
+
+  it('refuses a body whose Content-Length is over the cap before reading it', async () => {
+    const res = await POST(new Request('http://localhost/api/mcp', { method: 'POST', headers: { ...auth, 'Content-Length': '6000000' }, body: '{}' }));
+    expect(res.status).toBe(413);
+    expect(mockHandleRequest).not.toHaveBeenCalled();
+  });
+
+  it('refuses a streamed body as soon as it passes the cap', async () => {
+    const chunk = new TextEncoder().encode('x'.repeat(1_000_000));
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent++ < 8) controller.enqueue(chunk);
+        else controller.close();
+      },
+    });
+    const res = await POST(new Request('http://localhost/api/mcp', { method: 'POST', headers: auth, body, duplex: 'half' } as RequestInit));
+    expect(res.status).toBe(413);
+    expect(sent).toBeLessThan(8);
+    expect(mockHandleRequest).not.toHaveBeenCalled();
+  });
+
+  it('answers a JSON-RPC parse error for a body that is not JSON', async () => {
+    const res = await POST(new Request('http://localhost/api/mcp', { method: 'POST', headers: auth, body: '{not json' }));
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: { code: number } }).error.code).toBe(-32700);
+    expect(mockHandleRequest).not.toHaveBeenCalled();
+  });
+
+  /** A request as the platform hands it over: NextRequest carries the client address as `ip`. */
+  const fromClient = (token: string, opts: { ip?: string; forwardedFor?: string } = {}) => {
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+    if (opts.forwardedFor) headers['x-forwarded-for'] = opts.forwardedFor;
+    const request = new Request('http://localhost/api/mcp', { method: 'POST', headers, body: '{}' });
+    return POST(opts.ip ? Object.assign(request, { ip: opts.ip }) : request);
+  };
+
+  describe('failed-authentication throttle', () => {
+    afterEach(() => {
+      delete process.env.MCP_TRUST_PROXY_HEADERS;
+    });
+
+    it('throttles a client after 30 failures in a minute, by its platform address', async () => {
+      const statuses: number[] = [];
+      for (let i = 0; i < 31; i++) statuses.push((await fromClient('nope', { ip: '203.0.113.9' })).status);
+      expect(statuses.slice(0, 30).every((s) => s === 401)).toBe(true);
+      expect(statuses[30]).toBe(429);
+      // A forged X-Forwarded-For does not get a fresh bucket while proxy headers are not trusted.
+      expect((await fromClient('nope', { ip: '203.0.113.9', forwardedFor: '198.51.100.1' })).status).toBe(429);
+      // Another client is unaffected.
+      expect((await fromClient('nope', { ip: '198.51.100.7' })).status).toBe(401);
+    });
+
+    it('never throttles a valid token, so failures from the same address cannot lock its owner out', async () => {
+      for (let i = 0; i < 40; i++) await fromClient('nope', { ip: '203.0.113.9' });
+      expect((await fromClient('nope', { ip: '203.0.113.9' })).status).toBe(429);
+      expect((await fromClient('full-secret-123', { ip: '203.0.113.9' })).status).toBe(200);
+    });
+
+    it('does not put unidentified clients in one shared bucket', async () => {
+      // No platform address and proxy headers not trusted: the client is unknown, and is not throttled as a group.
+      for (let i = 0; i < 40; i++) await fromClient('nope', { forwardedFor: '203.0.113.9' });
+      expect((await fromClient('nope')).status).toBe(401);
+      expect((await fromClient('nope', { forwardedFor: '198.51.100.7' })).status).toBe(401);
+    });
+
+    it('reads X-Forwarded-For only when MCP_TRUST_PROXY_HEADERS is true', async () => {
+      const { clientKey } = await import('@/lib/mcp/http-guard');
+      const behindProxy = Object.assign(
+        new Request('http://localhost/api/mcp', { headers: { 'x-forwarded-for': '203.0.113.9, 10.0.0.1', 'x-real-ip': '198.51.100.2' } }),
+        { ip: '10.0.0.1' }
+      );
+      expect(clientKey(behindProxy, {})).toBe('10.0.0.1');
+      expect(clientKey(behindProxy, { MCP_TRUST_PROXY_HEADERS: 'true' })).toBe('203.0.113.9');
+      const realIpOnly = new Request('http://localhost/api/mcp', { headers: { 'x-real-ip': '198.51.100.2' } });
+      expect(clientKey(realIpOnly, { MCP_TRUST_PROXY_HEADERS: 'true' })).toBe('198.51.100.2');
+      expect(clientKey(realIpOnly, {})).toBeNull();
+
+      process.env.MCP_TRUST_PROXY_HEADERS = 'true';
+      for (let i = 0; i < 30; i++) await fromClient('nope', { forwardedFor: '203.0.113.9' });
+      expect((await fromClient('nope', { forwardedFor: '203.0.113.9' })).status).toBe(429);
+      expect((await fromClient('nope', { forwardedFor: '198.51.100.7' })).status).toBe(401);
+      expect((await fromClient('full-secret-123', { forwardedFor: '203.0.113.9' })).status).toBe(200);
+    });
+  });
+
+  it('warns once when a bearer secret is shorter than 32 characters', async () => {
+    const { shortSecretWarnings } = await import('@/lib/mcp/http-guard');
+    expect(shortSecretWarnings({ MCP_AUTH_SECRET: 'short', MCP_READONLY_SECRET: 'x'.repeat(40) })).toEqual(['MCP_AUTH_SECRET']);
+    expect(shortSecretWarnings({ MCP_AUTH_SECRET: 'x'.repeat(32) })).toEqual([]);
   });
 });
