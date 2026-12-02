@@ -108,6 +108,15 @@ grant select on table public.team_members, public.context_versions to service_ro
 
 Grant only `SELECT` to `service_role`. Do not grant access to `anon` or `authenticated` to work around the error. After you fix the grants, reload the app and continue onboarding. Do not create a second account.
 
+Migration `0009a_row_level_security` enables row-level security on every Quiver table, with no policies, so the `anon` and `authenticated` roles that the public anon key uses see nothing through the Data API. The app is unaffected: Prisma connects as the table owner and the service role bypasses RLS. If your `DATABASE_URL` uses a role that is neither the owner nor `BYPASSRLS`, grant it `BYPASSRLS` or connect as the owner.
+
+**Upgrading an existing install:**
+
+1. Check which role owns the tables: `select tableowner from pg_tables where schemaname = 'public' and tablename = 'artifacts';` On Supabase this is `postgres`.
+2. Run `npx prisma migrate deploy` with `DIRECT_URL` connected as that owner. `ALTER TABLE … ENABLE ROW LEVEL SECURITY` must run as the table's owner, so `0009a` fails under any other role.
+3. Check that the role in `DATABASE_URL` (the one the app uses) is the owner or has `BYPASSRLS`: `select rolname, rolbypassrls from pg_roles where rolname = current_user;` If it is neither, the app sees empty tables after the migration: grant it `BYPASSRLS` (`alter role <name> bypassrls;`, as a superuser) or connect as the owner.
+4. The middleware's reads use the service role, which bypasses RLS on Supabase, so nothing else changes.
+
 ## Environment variables
 
 Copy [`.env.example`](.env.example) to a gitignored root `.env` for local work, or set the same keys in Vercel. The root `.env` is read by both Next.js and the Prisma CLI. The example file explains where to find each value.
