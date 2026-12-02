@@ -193,8 +193,12 @@ describe('secret check: Stripe prefixes', () => {
   });
 
   it('accepts the other non-credential object ids', () => {
-    for (const prefix of ['ii', 'src', 'ba', 'fee', 'ic', 'sub_sched', 'plan', 'prc']) {
-      const id = [prefix, '1MxvRqLkdIwHu7ixY0xb'].join('_');
+    for (const prefix of ['ii', 'src', 'ba', 'fee', 'ic', 'sub_sched', 'prc']) {
+      const id = [prefix, '1MxvRqLkdIwHu7ixY0xbUcxk'].join('_');
+      expect(looksLikeSecret(id), id).toBe(false);
+    }
+    for (const prefix of ['plan', 'cus', 'prod', 'si']) {
+      const id = [prefix, 'NffrFeUfNV2Hib'].join('_');
       expect(looksLikeSecret(id), id).toBe(false);
     }
   });
@@ -257,6 +261,74 @@ describe('secret check: catch rate per shape', () => {
       'a'.repeat(120),
     ]) {
       expect(looksLikeSecret(name), name).toBe(false);
+    }
+  });
+});
+
+describe('secret check: Stripe id bodies', () => {
+  it('accepts each prefix only with its real body length', () => {
+    expect(looksLikeSecret(['acct', '1032D82eZvKYlo2C'].join('_'))).toBe(false);
+    expect(looksLikeSecret(['price', '1MqCzxLkdIwHu7ixYbCsvZJz'].join('_'))).toBe(false);
+    const next = seededRandom(17);
+    // A random body of another length is judged like any other value.
+    expect(looksLikeSecret(['cus', randomString(next, 24)].join('_'))).toBe(true);
+    expect(looksLikeSecret(['price', randomString(next, 20)].join('_'))).toBe(true);
+    expect(looksLikeSecret(['acct', randomString(next, 30)].join('_'))).toBe(true);
+  });
+
+  it('accepts a valid Stripe id after a word prefix', () => {
+    expect(looksLikeSecret(['stripe', 'price', '1MqCzxLkdIwHu7ixYbCsvZJz'].join('_'))).toBe(false);
+    expect(looksLikeSecret(['billing.stripe', 'cus', 'NffrFeUfNV2Hib'].join('_'))).toBe(false);
+  });
+});
+
+describe('secret check: embedded credentials', () => {
+  const uuid = ['550e8400', 'e29b', '41d4', 'a716', '446655440000'].join('-');
+
+  it('refuses a dashed UUID anywhere in a value', () => {
+    for (const value of [`id_${uuid}`, `contact${uuid}`, `https://api.example.test/v1/keys/${uuid}/rotate`, uuid.toUpperCase()]) {
+      expect(looksLikeSecret(value), value).toBe(true);
+    }
+  });
+
+  it('refuses credentials embedded in a URL', () => {
+    const at = '@';
+    for (const value of [
+      `postgres://admin:${'hunter'}2${at}db.example.test:5432/app`,
+      `https://user:${'p4ss'}word${at}example.test/path`,
+      `redis://default:${'s3cret'}${at}cache.example.test`,
+    ]) {
+      expect(looksLikeSecret(value), value).toBe(true);
+    }
+    expect(looksLikeSecret(`mailto:owner${at}example.test`)).toBe(false);
+    expect(looksLikeSecret('https://example.test/user/profile')).toBe(false);
+  });
+
+  it('refuses a PEM header in any case', () => {
+    const dashes = '-'.repeat(5);
+    expect(looksLikeSecret(`${dashes}begin private key${dashes}`)).toBe(true);
+    expect(looksLikeSecret(`${dashes}Begin Rsa Private Key${dashes}`)).toBe(true);
+  });
+});
+
+describe('secret check: short base64', () => {
+  const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+  it('refuses at least 98% of random base64 of 20 to 31 characters that contains / or +', () => {
+    const next = seededRandom(42);
+    const samples = Array.from({ length: 1000 }, () => {
+      const body = randomString(next, 20 + Math.floor(next() * 12), BASE64);
+      if (/[+/]/.test(body)) return body;
+      const at = Math.floor(next() * body.length);
+      return body.slice(0, at) + (next() < 0.5 ? '/' : '+') + body.slice(at + 1);
+    });
+    const caught = samples.filter((s) => looksLikeSecret(s)).length;
+    expect(caught / samples.length, samples.filter((s) => !looksLikeSecret(s)).slice(0, 5).join(', ')).toBeGreaterThanOrEqual(0.98);
+  });
+
+  it('still accepts paths made of words', () => {
+    for (const path of ['contact/properties/email', 'Contact/Properties/Email', 'deals/123456/line_items', 'api/v2/accounts/fields']) {
+      expect(looksLikeSecret(path), path).toBe(false);
     }
   });
 });

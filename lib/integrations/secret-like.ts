@@ -21,9 +21,9 @@
  *   - Each piece is cut again into runs at `.`, `_`, `-`, `/` and `+`, and a
  *     run of 20 or more characters is judged. A HubSpot `hs_` field or a
  *     Salesforce `__c` field is judged on its body like any other value.
- *   - Stripe object ids name a record and grant nothing. Only the strict id
- *     shape (a known prefix, `_`, then 14 to 30 letters and digits; Checkout
- *     Session ids are longer) is accepted without judging.
+ *   - Stripe object ids name a record and grant nothing. Only the id shape
+ *     Stripe issues for each prefix (STRIPE_ID_BODY_LENGTHS; Checkout Session
+ *     ids are longer) is accepted without judging.
  *   - A mixed-case run is also judged on its letter pairs: random letters
  *     use rare pairs (`qx`, `zk`) far more often than words do. A run in one
  *     case is judged on its letter pairs and vowels only, since it has no
@@ -33,8 +33,17 @@
  *   - Card tokens (`tok_`), webhook secrets (`whsec_`) and PEM blocks
  *     (`-----BEGIN … PRIVATE KEY-----`) are refused.
  *   - In a URL, a path segment of digits only is a record id, not a key.
+ *   - Also refused anywhere in a value: a dashed UUID, credentials in a URL
+ *     (`scheme://user:password@host`) and a PEM header in any case.
+ *   - Base64 with `/` or `+` is judged whole as well as run by run, so a short
+ *     key is not cut into runs too short to judge.
+ *   - A Stripe id after a word prefix (`stripe_price_…`) is a reference.
+ *     Upper-case runs made wholly of known acronyms (`SQLMQLSALPQL`) read as words.
  *   - Known in its limits: a random key that happens to read as words, or a
- *     field name made of many one- and two-letter parts, is misjudged.
+ *     field name made of many one- and two-letter parts, is misjudged. A
+ *     low-entropy password (`Summer2024`, `correcthorsebattery`) cannot be told
+ *     apart from words, so it passes; this check catches generated keys and
+ *     known formats, not chosen passwords.
  */
 
 /**
@@ -69,13 +78,56 @@ const BEARER = /^bearer\s+\S+/i;
 /** Slack incoming-webhook and workflow URLs: the path is the secret. */
 const SLACK_WEBHOOK = /hooks\.slack\.com\/(?:services|workflows|triggers)\//i;
 /** A PEM block header: private keys and other key material. */
-const PEM_HEADER = /-----BEGIN [A-Z0-9 ]+-----/;
-const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
+const PEM_HEADER = /-----BEGIN [A-Z0-9 ]+-----/i;
+/** Credentials in a URL's authority: `scheme://user:password@host`. */
+const URL_CREDENTIALS = /[a-z][a-z0-9+.-]*:\/\/[^\s/?#@:]+:[^\s/?#@]+@/i;
+/** A dashed UUID anywhere in a value, with or without word characters around it. */
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const URL_VALUE = /^https?:\/\//i;
 
-/** Stripe object ids in their strict shape, which name a record and grant nothing. */
-const STRIPE_OBJECT_ID =
-  /^(?:price|prod|cus|sub_sched|sub|pi|ch|in|pm|si|ii|txn|re|evt|acct|seti|src|card|po|tr|pyr|cn|ba|fee|ic|plan|prc)_[A-Za-z0-9]{14,30}$/;
+/**
+ * Stripe object ids, which name a record and grant nothing, by the body
+ * lengths Stripe issues for each prefix (base62). Most ids have a 24-character
+ * body; customers, products, subscription items and plans have 14; connected
+ * accounts have 16. Trade-off: a random base62 string of exactly that length
+ * after a known prefix still passes; an id of another length (an older or
+ * unusual id) is judged like any other value and may be refused.
+ */
+const STRIPE_ID_BODY_LENGTHS: Readonly<Record<string, number>> = {
+  cus: 14,
+  prod: 14,
+  si: 14,
+  plan: 14,
+  acct: 16,
+  price: 24,
+  sub_sched: 24,
+  sub: 24,
+  pi: 24,
+  ch: 24,
+  in: 24,
+  ii: 24,
+  pm: 24,
+  txn: 24,
+  re: 24,
+  evt: 24,
+  seti: 24,
+  src: 24,
+  card: 24,
+  po: 24,
+  tr: 24,
+  pyr: 24,
+  cn: 24,
+  ba: 24,
+  fee: 24,
+  ic: 24,
+  prc: 24,
+};
+const STRIPE_ID_SOURCE = Object.entries(STRIPE_ID_BODY_LENGTHS)
+  .map(([prefix, length]) => `${prefix}_[A-Za-z0-9]{${length}}`)
+  .join('|');
+const STRIPE_OBJECT_ID = new RegExp(`^(?:${STRIPE_ID_SOURCE})$`);
+/** A Stripe id inside a longer piece (`stripe_price_…`), not glued to letters or digits on either side. */
+const EMBEDDED_STRIPE_ID = new RegExp(`(?<![A-Za-z0-9])(?:${STRIPE_ID_SOURCE})(?![A-Za-z0-9])`, 'g');
 const STRIPE_CHECKOUT_SESSION_ID = /^cs_(?:test|live)_[A-Za-z0-9]{14,80}$/;
 
 /** Pieces are cut here; `/` and `+` stay inside a piece, as in base64 keys. */
@@ -121,6 +173,31 @@ const MIN_JUDGED_PAIRS = 6;
 const BUSINESS_TOKEN = /^(?:q[1-4]|v[1-9]|fy|ytd|qtd|mtd|arr|mrr|sdr|ae|id)$/i;
 
 /**
+ * Acronyms common in sales, marketing and analytics field names. An upper-case
+ * run made entirely of them (`SQLMQLSALPQL`) reads as words.
+ */
+const KNOWN_ACRONYMS: ReadonlySet<string> = new Set([
+  'ABM', 'ACV', 'AE', 'API', 'ARR', 'ATL', 'B2B', 'B2C', 'BDR', 'BTL', 'CAC', 'CPA', 'CPC', 'CPL', 'CPM', 'CRM', 'CS',
+  'CSAT', 'CSM', 'CTA', 'CTR', 'CX', 'DAU', 'EBITDA', 'ERP', 'EU', 'FY', 'GDPR', 'GTM', 'ICP', 'ID', 'IOS', 'IP', 'ISO',
+  'KPI', 'LTV', 'MAU', 'MDF', 'MQA', 'MQL', 'MRR', 'NA', 'NPS', 'NRR', 'OKR', 'PLG', 'PO', 'PQA', 'PQL', 'PR', 'QA',
+  'QBR', 'QTD', 'ROAS', 'ROI', 'SAL', 'SAO', 'SDR', 'SEM', 'SEO', 'SFDC', 'SKU', 'SLA', 'SMB', 'SMS', 'SQL', 'SQO',
+  'TAM', 'TCV', 'UI', 'UK', 'URL', 'US', 'USD', 'UTC', 'UTM', 'UX', 'WAU', 'YOY', 'YTD',
+]);
+
+/** Whether an upper-case run splits wholly into known acronyms. */
+function isAcronymRun(run: string): boolean {
+  const upper = run.toUpperCase();
+  const reachable = new Array<boolean>(upper.length + 1).fill(false);
+  reachable[0] = true;
+  for (let end = 1; end <= upper.length; end += 1) {
+    for (let start = Math.max(0, end - 6); start < end && !reachable[end]; start += 1) {
+      reachable[end] = reachable[start] && KNOWN_ACRONYMS.has(upper.slice(start, end));
+    }
+  }
+  return reachable[upper.length];
+}
+
+/**
  * Camel-case aware segments: `XUtnFEMI` → `X`, `Utn`, `FEMI`; digit groups
  * apart, except a quarter or version (`Q3`, `v2`) stays one segment.
  */
@@ -137,6 +214,7 @@ function shortLetterSegments(text: string): number {
 
 function isWordy(segment: string): boolean {
   if (BUSINESS_TOKEN.test(segment)) return true;
+  if (/^[A-Z0-9]+$/.test(segment) && /[A-Z]/.test(segment) && isAcronymRun(segment)) return true;
   if (/^[0-9]+$/.test(segment)) return segment.length <= 4;
   if (/^[A-Z]+$/.test(segment) && segment.length <= 4) return true;
   const lower = segment.toLowerCase();
@@ -211,8 +289,8 @@ function randomSingleCaseRun(run: string): boolean {
 }
 
 /** A run of 20 or more that reads as random rather than as words. */
-function randomRun(run: string, inUrlPath: boolean): boolean {
-  if (run.length < MIN_JUDGED_RUN) return false;
+function randomRun(run: string, inUrlPath: boolean, minLength: number = MIN_JUDGED_RUN): boolean {
+  if (run.length < minLength) return false;
   if (inUrlPath && /^[0-9]+$/.test(run)) return false;
   if (HEX.test(run) && /[0-9]/.test(run) && /[a-f]/i.test(run)) return true;
   const mixedCase = /[a-z]/.test(run) && /[A-Z]/.test(run);
@@ -224,12 +302,39 @@ function randomRun(run: string, inUrlPath: boolean): boolean {
   return mixedCase && commonPairShare(run) < MIN_COMMON_PAIR_SHARE;
 }
 
+/** A base64 piece is judged when, without its `/`, `+` and `=`, this much is left. */
+const MIN_JOINED_BASE64 = 16;
+/** A piece in base64 characters, 20 or more long, with a `/` or `+` in it. */
+const SHORT_BASE64 = /^(?=.*[+/])[A-Za-z0-9+/]{20,}={0,2}$/;
+
+/**
+ * Base64 with `/` or `+` is cut into short runs by the run split, so it is
+ * also judged whole, with those characters removed: a path of words
+ * (`contact/properties/email`) still reads as words; a key does not.
+ */
+function randomBase64Piece(piece: string, isUrl: boolean): boolean {
+  if (isUrl || !SHORT_BASE64.test(piece)) return false;
+  // A path segment of digits only is a record id, not part of a key.
+  const words = piece.split(/[+/=]+/).filter((part) => !/^[0-9]+$/.test(part)).join('');
+  return randomRun(words, false, MIN_JOINED_BASE64);
+}
+
+function secretPart(part: string, isUrl: boolean): boolean {
+  if (BASE64ISH.test(part) && shortLetterSegments(part) >= MAX_SHORT_SEGMENTS) return true;
+  if (randomBase64Piece(part, isUrl)) return true;
+  const inUrlPath = isUrl && part.includes('/');
+  return part.split(RUN_SEPARATORS).some((run) => randomRun(run, inUrlPath));
+}
+
 function secretPiece(piece: string, isUrl: boolean): boolean {
   if (STRIPE_OBJECT_ID.test(piece) || STRIPE_CHECKOUT_SESSION_ID.test(piece)) return false;
   if (TOKEN_PREFIXES.some((re) => re.test(piece))) return true;
-  if (BASE64ISH.test(piece) && shortLetterSegments(piece) >= MAX_SHORT_SEGMENTS) return true;
-  const inUrlPath = isUrl && piece.includes('/');
-  return piece.split(RUN_SEPARATORS).some((run) => randomRun(run, inUrlPath));
+  // A Stripe id after a word prefix (`stripe_price_…`) is a reference, not part of a key.
+  return piece
+    .replace(EMBEDDED_STRIPE_ID, ' ')
+    .split(' ')
+    .filter(Boolean)
+    .some((part) => secretPart(part, isUrl));
 }
 
 /**
@@ -240,7 +345,7 @@ function secretPiece(piece: string, isUrl: boolean): boolean {
  */
 export function looksLikeSecret(value: string): boolean {
   const v = value.trim();
-  if (BEARER.test(v) || PEM_HEADER.test(v) || SLACK_WEBHOOK.test(v) || UUID.test(v)) return true;
+  if (BEARER.test(v) || PEM_HEADER.test(v) || URL_CREDENTIALS.test(v) || SLACK_WEBHOOK.test(v) || UUID.test(v)) return true;
   const isUrl = URL_VALUE.test(v);
   return v
     .split(PIECE_SEPARATORS)
