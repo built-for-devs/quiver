@@ -1,6 +1,6 @@
 # Example: Roadmap update for Wickerlane
 
-> Match its specificity (owners named, skipped options with reasons, open decisions listed), not its channel mix, lengths or numbers.
+> The public pieces, output type `roadmap-update`. The evidence artifact for the same update is `example-wickerlane-internal.md`. Match its specificity (owners named, skipped options with reasons, open decisions listed), not its channel mix, lengths or numbers.
 
 Wickerlane is an invented headless CMS with a content API and a CLI. It sells to frontend developers who build content-driven sites. The update covers 28 Oct to 27 Nov 2026.
 
@@ -8,7 +8,7 @@ Wickerlane is an invented headless CMS with a content API and a CLI. It sells to
 
 # Roadmap update: November 2026
 
-Audience: frontend-developers · 7 shipped, 3 featured, 9 on the roadmap page · Owner: Chidi Okeke, product · Quiver: content quiver.example/content/ct-771 and ct-772, artifact quiver.example/artifacts/ru-0022
+Audience: frontend-developers · 7 shipped, 3 featured, 9 on the roadmap page · Owner: Chidi Okeke, product · Quiver: post quiver.example/content/ct-771, page quiver.example/content/ct-772, evidence artifact quiver.example/artifacts/ru-0022
 
 ## 1. Post: you asked, we built
 
@@ -82,30 +82,8 @@ Changes since the previous update
 | AVIF in the image API | Planned | Shipped | 12 Nov |
 | Scheduled publishing | Planned | In progress | 27 Nov |
 
-## 3. Held back (internal)
-
-| Item | Record | Reason held | What would release it |
-|---|---|---|---|
-| Fix for token leak in logs | RE-640 | Security wording missing | Wording from the security owner, Femi Adeyemi |
-| Webhook signature header rename | RE-655 | Developers not told | A posted reply from `feedback-close` |
-| Bulk delete in the API | RE-662 | No verified release | Merged but not in a tagged release |
-
-## 4. Evidence (internal)
-
-| Item | Status | Record ids | Release tag and link | Voices | Public mark (who, date) | Reply posted |
-|---|---|---|---|---|---|---|
-| Preview URLs expire | Shipped | RE-210 | v5.4.0 | 6 | not applicable | yes, 24 Nov |
-| AVIF in the image API | Shipped | RE-233 | v5.4.0 | 5 | not applicable | yes, 24 Nov |
-| Field reordering | Shipped, partial | RE-251 | v5.4.1 | 3 | not applicable | yes, 26 Nov |
-| Scheduled publishing | In progress | RE-198 | not applicable | 11 | Chidi Okeke, 27 Nov | not applicable |
-| Role-based access | Planned | RE-205 | not applicable | 8 | Chidi Okeke, 27 Nov | not applicable |
-| Locale fallback chains | Exploring | RE-244 | not applicable | 4 | Chidi Okeke, 27 Nov | not applicable |
-| Page builder | Not planned | RE-120 | not applicable | 7 | Chidi Okeke, 27 Nov; reason from decision of 20 Nov | not applicable |
-
-The three featured items total 14 voices (6 + 5 + 3); no developer appears in two of those records.
-
 ## Open decisions
 
 1. D1 | yes_no | Publish "Three fixes from your feedback in November" to the blog as drafted? Recommend: yes, every item has a tagged release and a posted reply.
 2. D2 | yes_no | Publish the November roadmap page update as drafted? Recommend: yes, every non-shipped status has the owner's public mark.
-3. Should "Scheduled publishing" be shown as In progress, moved from Planned on 27 Nov, with a build started? Recommend: ask the owner to confirm before publishing; the move is recorded in the evidence table.
+3. Should "Scheduled publishing" be shown as In progress, moved from Planned on 27 Nov, with a build started? Recommend: ask the owner to confirm before publishing; the move is recorded in the evidence artifact.

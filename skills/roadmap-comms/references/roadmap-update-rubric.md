@@ -8,20 +8,20 @@ low: 5
 
 # Roadmap update rubric
 
-Shipped default. A workspace saves this with `/artemis:rubric` and edits it from there. The saved copy in Quiver wins over this file.
+Scores the public pieces: the post and the page (`roadmap-update-template.md`). The internal evidence artifact has its own rubric, `roadmap-comms-internal-rubric.md`. Shipped default. A workspace saves this with `/artemis:rubric` and edits it from there. The saved copy in Quiver wins over this file.
 
 Score each dimension 0 to 5 from the deliverable alone. Add up the total. For routing, the score out of 10 is `total / max * 10`, compared against `high` and `low` above. Then write the shape paragraph.
 
 ## Dimensions
 
 ### 1. Shipped means released
-**What's scored:** whether every shipped item has a tagged release, a change link and a record, and whether partials are labelled.
+**What's scored:** whether every shipped item names a tagged release with a change link, and whether partials are labelled.
 
 **Score guide:**
 - 0 = shipped items with no release behind them
 - 2 = releases for most items; partials not marked
-- 4 = every item has release, change link and record; partials say what is not covered
-- 5 = also items held back for no release are listed with what would release them
+- 4 = every featured item has its release tag and change link; partials say what is not covered
+- 5 = also every item in the other-shipped list and the page's Shipped table links its release
 
 **Maps to:** Adoption.
 
@@ -32,18 +32,18 @@ Score each dimension 0 to 5 from the deliverable alone. Add up the total. For ro
 - 0 = dates, promise verbs or vague timing words on items with no owner wording
 - 2 = no dates, but verbs promise ("we will add")
 - 4 = present-tense descriptions; dates only where the owner supplied them verbatim
-- 5 = every status has the owner's name and date of the public mark in the evidence, and stale statuses are flagged
+- 5 = also the page states the date the owner confirmed it, and its status-changes table matches the statuses shown
 
 **Maps to:** Cross-cutting.
 
 ### 3. Counts and credit
-**What's scored:** whether numbers are distinct voices from the records and credit follows each developer's setting.
+**What's scored:** whether every number is a count of developers and credit follows each developer's setting.
 
 **Score guide:**
 - 0 = "many developers", or a developer named without credit
-- 2 = counts present but not traceable
-- 4 = every count traceable to records; credit respected
-- 5 = duplicates removed across merged records, and quoted words link to the public thread
+- 2 = counts present for some items, vague quantities for others
+- 4 = every item with a count states it as a number of developers; only `credit: ok` developers named
+- 5 = also quoted words link to the public thread they came from
 
 **Maps to:** Advocacy.
 
@@ -59,13 +59,13 @@ Score each dimension 0 to 5 from the deliverable alone. Add up the total. For ro
 **Maps to:** First Value.
 
 ### 5. Honest declines
-**What's scored:** whether Not planned items carry a reason and held-back items are listed.
+**What's scored:** whether Not planned items carry the owner's reason in plain words.
 
 **Score guide:**
 - 0 = declined items are omitted or have no reason
 - 2 = a reason for some
 - 4 = every Not planned item has the owner's reason
-- 5 = also each held-back item has the reason and what would release it
+- 5 = also each reason says what the team does instead or where developers can take the need
 
 **Maps to:** Cross-cutting.
 
@@ -88,8 +88,7 @@ Score each dimension 0 to 5 from the deliverable alone. Add up the total. For ro
 
 Any one of these present means the output is good enough to move on whatever the total:
 
-- Every shipped item has a release tag and link, every number has a record behind it, and every non-shipped status has a recorded public mark.
-- No item appears in the public pieces that the evidence table does not support.
+- Every shipped item has a release tag and link, every number is a count of developers, and every non-shipped status is written in present tense with no date the owner did not supply.
 
 ## Sure no
 

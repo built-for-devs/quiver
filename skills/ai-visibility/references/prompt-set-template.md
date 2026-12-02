@@ -70,5 +70,5 @@ The skeleton for `write-set` mode. The approved set becomes `aiVisibility.sets.<
 
 - **Purpose:** the approval.
 - **Length:** 20 to 80 words.
-- **Structure:** one line in the conventions Decisions format: `- D1 | yes_with_changes | ai-visibility | Approve the prompt set '<slug>' (<n> prompts) as drafted? | recommend: yes | reason: <one line> | score: n/a | evidence: <context version or research link> | artifact: <artifact link>`.
+- **Structure:** one line in the conventions Decisions format: `- D1 | yes_with_changes | ai-visibility | Approve the prompt set '<slug>' (<n> prompts) as drafted? | recommend: yes | reason: <one line> | score: <n>/10 | evidence: <context version or research link> | artifact: <artifact link>`.
 - **Voice notes:** one decision only.

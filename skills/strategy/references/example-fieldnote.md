@@ -1,6 +1,6 @@
 # Example: Strategy for Fieldnote
 
-> Match its specificity (owners named, skipped options with reasons, open decisions listed), not its channel mix, lengths or numbers.
+> The strategy artifact, output type `strategy`. Its playbook is its own artifact, shown in `example-fieldnote-playbook.md`. Match its specificity (owners named, skipped options with reasons, open decisions listed), not its channel mix, lengths or numbers.
 
 Fieldnote is an invented OpenAPI documentation generator for backend teams.
 
@@ -57,25 +57,6 @@ Stage: Series A. The biggest risk is spreading across too many channels. Evidenc
 
 1. "If we publish comparison pages for the three tools buyers name, comparison-query clicks rise." Evidence: research entries 12 and 19.
 2. "A three-step first-run checklist raises the share of new accounts that publish a reference page." Evidence: onboarding notes in research entry 23.
-
-# Playbook: Fieldnote
-
-## P1. Stage failure modes
-
-| Failure mode | Sign in the data | What to do |
-|---|---|---|
-| Too many channels | posts on four or more channels, signups traced to one | cut to the channels with traced signups |
-| Activity reported as results | weekly updates list posts, not measures | report key results first |
-
-## P2. Tactics by journey stage
-
-| Journey stage | Tactic | Use when | Skill | Evidence |
-|---|---|---|---|---|
-| Discovery | Comparison pages | buyers name alternatives in research | `competitors` | research entries 12, 19 |
-| Discovery | AI visibility gaps to pages | a problem-aware prompt names a competitor and not us | `ai-visibility` | no evidence in this workspace |
-| First Impression | Answer-first landing pages | the first screen does not say what it does | `copywriting` | learning 2026-09-18 |
-| Onboarding Setup | First-run checklist | accounts sign up and do not reach a first output | `onboarding-cro` | no evidence in this workspace |
-| First Value | Working example in docs | replies ask how to run it | `content-strategy` | learning 2026-09-18 |
 
 ## Open decisions
 

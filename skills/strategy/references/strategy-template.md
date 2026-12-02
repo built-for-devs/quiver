@@ -1,6 +1,6 @@
 # Strategy template
 
-The skeleton every run of this skill fills. It produces two artifacts: the strategy (sections 1 to 6) and the playbook (sections P1 and P2). Each section has four parts: **Purpose** (who reads it and what they do with it), **Length** (a word range), **Structure** (headings and tables, columns named, in order) and **Voice notes** (what the section must and must not do).
+The skeleton every run of this skill fills. It is the strategy artifact, output type `strategy`. The playbook beside it is its own artifact, output type `strategy-playbook`, following `strategy-playbook-template.md`. Each section has four parts: **Purpose** (who reads it and what they do with it), **Length** (a word range), **Structure** (headings and tables, columns named, in order) and **Voice notes** (what the section must and must not do).
 
 ## Title block
 
@@ -67,26 +67,6 @@ The skeleton every run of this skill fills. It produces two artifacts: the strat
 - **Length:** 50 to 200 words.
 - **Structure:** the proposed `activeHypotheses` items, one per bet, with the evidence for each.
 - **Voice notes:** none repeat existing items.
-
-## P1. Stage failure modes (Playbook)
-
-- **Purpose:** the team reads what to watch at this stage.
-- **Length:** 80 to 200 words.
-- **Structure:** a title block `# Playbook: <subject>`, then a table:
-
-  | Failure mode | Sign in the data | What to do |
-  |---|---|---|
-- **Voice notes:** evergreen; no period names.
-
-## P2. Tactics by journey stage (Playbook)
-
-- **Purpose:** an owner picks a tactic when a condition holds.
-- **Length:** 300 to 700 words.
-- **Structure:** a table:
-
-  | Journey stage | Tactic | Use when | Skill | Evidence |
-  |---|---|---|---|---|
-- **Voice notes:** at most four tactics per stage; no dates or targets; evidence reads "no evidence in this workspace" when that is true.
 
 ## Open decisions
 

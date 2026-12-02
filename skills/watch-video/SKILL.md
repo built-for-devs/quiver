@@ -8,7 +8,7 @@ metadata:
   artemis-pulls: "artifacts"
   artemis-writes: "artifact"
   artemis-adapters: "browser (optional)"
-  artemis-output-type: "video-summary"
+  artemis-output-type: "video-summary, video-transcript"
   artemis-public: "false"
   artemis-decision: "none"
   artemis-source: "coreyhaines31/makerskills skills/watch-video @1868b81"
@@ -304,9 +304,9 @@ In chat:
 
 ## Output
 
-- **Deliverable.** Follows `references/video-summary-template.md`: the metadata line, TL;DR, key moments with timestamps, action items, decisions, quotes and open questions, plus multimodal observations in that mode; in transcript mode, the metadata line, the TL;DR and the transcript. Match the specificity of `references/example-lumen-demo.md`, not its video, moments or lengths.
-- **Becomes.** One artifact: `save_artifact(type: "other", title: "Video: <title> (<mode>) <YYYY-MM-DD>", skill_used: "artemis:watch-video", tags: ["artemis", "watch-video", "<source>"])`; a rerun at a deeper mode on the same day is `update_artifact`. A transcript longer than 100,000 characters is saved as its own artifact titled "Transcript: <title>" and linked from the summary. When the video is a customer call, interview or competitor demo, offer `artemis:research-ingest` (customer evidence) or `artemis:competitor-teardown` (competitor) with the artifact link; this skill writes no research entries itself.
-- **Score.** Against the `video-summary` rubric, routed by conventions section 6. A quote without a timestamp, or a moment the frames don't show, is an automatic low. Transcript mode is scored on the dimensions that apply.
+- **Deliverable.** Follows `references/video-summary-template.md`: the metadata line, TL;DR, key moments with timestamps, action items, decisions, quotes and open questions, plus multimodal observations in that mode; in transcript mode, the metadata line, the TL;DR and the transcript. A transcript longer than 100,000 characters follows `references/video-transcript-template.md` instead of sitting in section 9. Match the specificity of `references/example-lumen-demo.md` (summary) and `references/example-lumen-demo-transcript.md` (long transcript), not their videos, moments or lengths.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "Video: <title> (<mode>) <YYYY-MM-DD>", output_type: "video-summary", skill_used: "artemis:watch-video", tags: ["artemis", "watch-video", "<source>"])`; a rerun at a deeper mode on the same day is `update_artifact` with `output_type: "video-summary"`. A transcript longer than 100,000 characters is saved as its own artifact, and the links run both ways: save the transcript with `save_artifact(type: "other", title: "Transcript: <title>", output_type: "video-transcript", skill_used: "artemis:watch-video", tags: ["artemis", "watch-video", "<source>"])`, then the summary with the transcript's `url` in its section 9, then add the summary's `url` to the transcript's title block with `update_artifact(artifact_id: "<transcript id>", content, output_type: "video-transcript")`. When the video is a customer call, interview or competitor demo, offer `artemis:research-ingest` (customer evidence) or `artemis:competitor-teardown` (competitor) with the artifact link; this skill writes no research entries itself.
+- **Score.** The summary against the `video-summary` rubric and a separately saved transcript against the `video-transcript` rubric, each routed by conventions section 6. A quote without a timestamp, or a moment the frames don't show, is an automatic low. Transcript mode is scored on the dimensions that apply.
 - **Ends with.** No decision. Flagged decisions and action items in the summary are routing hints for `artemis:decide` and for Quiver tasks (`create_task`).
 
 ## Error handling

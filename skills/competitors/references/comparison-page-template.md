@@ -1,6 +1,6 @@
 # Comparison page template
 
-The skeleton every run of `competitors` fills for a page: singular alternative, plural alternatives, you vs competitor, or competitor vs competitor. It builds on `templates.md` (section wording blocks) and `content-architecture.md` (the centralized competitor data). Each section has four parts: Purpose, Length, Structure, Voice notes.
+The skeleton every run of `competitors` fills for a page: singular alternative, plural alternatives, you vs competitor, or competitor vs competitor. It builds on `templates.md` (section wording blocks) and `content-architecture.md` (the centralized competitor data). The competitor data is not a section of the page: each competitor's data is its own artifact, output type `competitor-data`, following `competitor-data-template.md`. Each section has four parts: Purpose, Length, Structure, Voice notes.
 
 ## Title block
 
@@ -92,28 +92,21 @@ The skeleton every run of `competitors` fills for a page: singular alternative, 
 
 - **Voice notes:** motive is never a claim. Fact, interpretation and recommendation are in separate rows.
 
-## 8. Competitor data
-
-- **Purpose:** the single source for every page that mentions this competitor.
-- **Length:** 150 to 400 words in the structure from `content-architecture.md`.
-- **Structure:** positioning, audience, tiers, feature ratings, strengths, weaknesses, best for, not ideal for, common complaints, migration notes, each with source and date.
-- **Voice notes:** saved separately; updated first when a fact changes.
-
-## 9. Page set plan (only when more than one page is requested)
+## 8. Page set plan (only when more than one page is requested)
 
 - **Purpose:** the owner orders the pages.
 - **Length:** 60 to 200 words.
 - **Structure:** `| Page | Format | Target keyword | Search volume | Priority | Internal links to |`; volume is "not collected" when `treg` is not connected.
 - **Voice notes:** priority follows search volume where known, then sales demand.
 
-## 10. FAQ and CTA
+## 9. FAQ and CTA
 
 - **Purpose:** closes the page and supplies the FAQ schema text.
 - **Length:** 100 to 250 words.
 - **Structure:** three to six questions with answers, then one call to action.
 - **Voice notes:** each answer repeats only claims from the evidence table.
 
-## 10b. Monetization (neutral publisher pages only)
+## 9b. Monetization (neutral publisher pages only)
 
 - **Purpose:** a review site or other unaffiliated publisher sees how the page earns without biasing the comparison.
 - **Length:** 40 to 120 words.
