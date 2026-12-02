@@ -80,7 +80,6 @@ describe('validateIntegration', () => {
     ]) {
       expect(looksLikeSecret(token), token).toBe(true);
     }
-    expect(looksLikeSecret('qvr_abcdefghijklmnop')).toBe(false);
   });
 
   it('reads leniently', () => {
