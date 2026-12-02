@@ -21,8 +21,8 @@
  *     transaction ends. Prisma has no advisory lock API.
  *   - `hashtext` folds the name to a 32-bit key; a collision between two
  *     names only means they briefly wait on each other.
- *   - Used where a count or a lookup must not race the insert that follows:
- *     the pending decision cap and a run start.
+ *   - Used where a count or a lookup must not race the write that follows:
+ *     the pending decision cap, a run start, a settings read-modify-write.
  */
 
 import type { Prisma } from '@prisma/client';
@@ -34,6 +34,7 @@ export type DbClient = Prisma.TransactionClient;
 export const LOCK_NAMES = {
   decisions: 'quiver:decisions',
   runs: 'quiver:runs',
+  settings: 'quiver:settings',
 } as const;
 
 const LOCK_TIMEOUT_MS = 30_000;

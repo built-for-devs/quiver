@@ -148,6 +148,12 @@ Do not pause for: UI components, API routes, lib utilities, types, bug fixes, de
 - A decision's `score` is out of 10 (rubric total / max * 10), as the rubrics and the Artemis conventions put it.
 - `lib/db/workspace-lock.ts` is the documented raw SQL edge case: `pg_advisory_xact_lock(hashtext(name))` inside a Prisma interactive transaction.
 
+### Workspace settings decisions
+
+- `workspace_settings` is a key/value table (`lib/db/workspace-settings.ts`) for workspace-wide settings MCP tools change at runtime. Each key has ONE writer module that owns its shape: `integrations` is written only by `lib/db/integrations.ts`.
+- A read-modify-write of a key runs under `withWorkspaceLock(LOCK_NAMES.settings, …)` with the transaction client passed to `readSetting`/`writeSetting`.
+- The integrations config never holds credentials: `validateIntegration` refuses a mapping that looks like a key or token, and reserved object names (`__proto__`, `constructor`, …) are refused on write and skipped on read.
+
 ### Dark mode decisions
 
 - Tailwind dark mode is class-based (`darkMode: ['class']`).
@@ -157,7 +163,7 @@ Do not pause for: UI components, API routes, lib utilities, types, bug fixes, de
 
 ## MCP server quick reference
 
-- Tool groups registered in both stdio and HTTP MCP servers: context, campaign, artifact, session, performance, workspace, research, content, rubric, decision. Both servers register them through `registerAllTools` in `mcp/lib/register-tools.ts`; add a new group there, not in either entrypoint.
+- Tool groups registered in both stdio and HTTP MCP servers: context, campaign, artifact, session, performance, workspace, research, content, rubric, decision, integrations. Both servers register them through `registerAllTools` in `mcp/lib/register-tools.ts`; add a new group there, not in either entrypoint.
 - Stdio entrypoint: `mcp/index.ts`.
 - HTTP entrypoint: `app/api/mcp/route.ts`.
 - Build command for stdio server artifact: `cd mcp && npm install && npx prisma generate && npm run build`.
