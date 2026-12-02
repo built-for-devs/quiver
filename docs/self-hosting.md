@@ -16,7 +16,7 @@ Replace the password placeholder in both connection strings with the URL-encoded
 
 ## 2. Apply the database migrations
 
-Fork the repository on GitHub and clone your fork. From its root, with **Node.js 24 LTS** and npm:
+Fork the repository on GitHub and clone your fork. From its root, with **Node.js 20** (the version CI tests) and npm:
 
 ```bash
 npm ci
@@ -33,7 +33,7 @@ Expect Prisma to apply the checked-in migrations and exit successfully. This com
 
 ## 3. Configure and deploy the app
 
-In [Vercel](https://vercel.com/), import your fork as a Next.js project and select Node.js 24.x. Add the production values from the [configuration reference](../README.md#environment-variables), including the database and Supabase values and your [Anthropic API key](https://console.anthropic.com/settings/keys). Set `NEXT_PUBLIC_APP_URL` to the stable production origin, for example `https://quiver.example.com`, not a per-deployment preview URL. If you need to set or change it after the first deploy, redeploy.
+In [Vercel](https://vercel.com/), import your fork as a Next.js project and select Node.js 20.x. Add the production values from the [configuration reference](../README.md#environment-variables), including the database and Supabase values and your [Anthropic API key](https://console.anthropic.com/settings/keys). Set `NEXT_PUBLIC_APP_URL` to the stable production origin, for example `https://quiver.example.com`, not a per-deployment preview URL. If you need to set or change it after the first deploy, redeploy.
 
 Set `CRON_SECRET` for the monthly pattern report and `QUIVER_SHARE_SECRET` if you want to share sessions. Generate a separate value for each with `openssl rand -base64 32`. If you want remote MCP, generate a separate token for each access level you enable (see [HTTP MCP](../README.md#remote-http-endpoint)). You can leave both MCP tokens unset if you do not want to expose the tool endpoint to clients in production.
 
@@ -49,7 +49,46 @@ Deploy using the repository's default build. Vercel registers the monthly job in
 
 ## Upgrading
 
-Back up the database before upgrading. In a checkout of the version you are deploying, run `npm ci` and `npx prisma migrate deploy` against the production database, then deploy that version. If Vercel auto-deploys changes to your production branch, coordinate the rollout so the migration can finish before the new app version starts serving traffic. Recheck sign-in and a Strategy session after deploying.
+Back up the database before every upgrade. Apply the new version's migrations, and deploy that version only after they succeed:
+
+1. In a checkout of the release you are deploying, run `npm ci`.
+2. With `DIRECT_URL` connected as the table owner (see [Database permissions](#database-permissions)), run `npx prisma migrate deploy` against the production database.
+3. Deploy the same release. If Vercel auto-deploys your production branch, push the release to that branch only after step 2 succeeds, so the new app version never serves traffic against the older schema.
+4. Sign in and start a **Strategy** session to confirm the upgrade.
+
+### Upgrading from 1.x to 2.0
+
+Quiver 2.0 adds migrations `0009_grant_middleware_reads` and `0009a_row_level_security`. `0009a` runs `ALTER TABLE ... ENABLE ROW LEVEL SECURITY`, which only the table's owner can do. If you skip the checks below, either the migration fails with a permission error, or it succeeds and the app's database role sees empty tables.
+
+1. Back up the database.
+2. Find the role that owns the Quiver tables. In the Supabase SQL editor or `psql`, run:
+
+   ```sql
+   select tableowner from pg_tables where schemaname = 'public' and tablename = 'artifacts';
+   ```
+
+   On Supabase this is usually `postgres`.
+3. In a checkout of `v2.0.0`, set `DIRECT_URL` in the root `.env` to a connection string for that owner. Then run:
+
+   ```bash
+   npm ci
+   npx prisma migrate deploy
+   ```
+
+   Under any other role, `0009a` fails and the remaining migrations are not applied.
+4. Connect with the `DATABASE_URL` the app uses and check its role:
+
+   ```sql
+   select rolname, rolbypassrls from pg_roles where rolname = current_user;
+   ```
+
+   If `rolname` is the owner from step 2, or `rolbypassrls` is `t`, nothing else is needed. Otherwise the app sees empty tables once RLS is on. Either point `DATABASE_URL` at the owner, or, as a superuser, grant that role `BYPASSRLS`, replacing `<name>` with the `rolname` from the query:
+
+   ```sql
+   alter role <name> bypassrls;
+   ```
+
+5. Deploy `v2.0.0`, then sign in and start a **Strategy** session.
 
 ## Troubleshooting
 
@@ -61,13 +100,16 @@ Back up the database before upgrading. In a checkout of the version you are depl
 | Invite links return to the wrong host | Check that `NEXT_PUBLIC_APP_URL` matches the Supabase Site URL and that the full `/invite` URL is in Supabase's redirect allowlist. |
 | AI session does not stream | Check the server logs and that the production environment has a valid Anthropic API key with access to the model in [`lib/ai/client.ts`](../lib/ai/client.ts). |
 | Remote MCP returns `401` or `403` | Check the URL and the `Authorization: Bearer <your-secret>` header. A valid read-only token cannot call tools outside the allowlist. |
+| `npx prisma migrate deploy` fails on `0009a_row_level_security` with a permission error | `DIRECT_URL` is not connected as the table owner. Prisma records the migration as failed and refuses to continue. Point `DIRECT_URL` at the owner (see [Upgrading from 1.x to 2.0](#upgrading-from-1x-to-20)), run `npx prisma migrate resolve --rolled-back 0009a_row_level_security`, then run `npx prisma migrate deploy` again. |
+| The app shows empty lists or **No Access** right after an upgrade | The `DATABASE_URL` role is neither the table owner nor `BYPASSRLS`, so row-level security hides every row. Run the `rolbypassrls` check in [Upgrading from 1.x to 2.0](#upgrading-from-1x-to-20). |
+| The stdio MCP server exits at startup and names a missing `conventions/SKILL.md` path | The server could not find the skill catalog next to `mcp/dist/index.js`. Run it from a full checkout, or set `QUIVER_SKILLS_DIR` to the absolute path of the `skills` directory when the catalog lives elsewhere. |
 | The monthly job returns HTTP 200 but does not run | Inspect the response and logs. Without `CRON_SECRET` in production, the route returns an error body with HTTP 200 and skips the report. |
 
 ### Database permissions
 
 For a Supabase-backed deployment, middleware checks membership and active context through the Data API. Migration [`0009_grant_middleware_reads`](../prisma/migrations/0009_grant_middleware_reads/migration.sql) grants `service_role` read access to `team_members` and `context_versions`. Migration [`0009a_row_level_security`](../prisma/migrations/0009a_row_level_security/migration.sql) enables row-level security without adding policies for browser roles.
 
-Run migrations as the table owner (usually `postgres` on Supabase). For Prisma at runtime, use the owner or a role that already has the necessary table privileges and bypasses row-level security. The Supabase service role bypasses RLS; the public `anon` key does not. Do not change the RLS policies or expose the service-role key to fix a login problem.
+Run migrations with `DIRECT_URL` connected as the table owner (usually `postgres` on Supabase); `0009a` fails under any other role. For Prisma at runtime, `DATABASE_URL` must use the owner or a role with `BYPASSRLS`; any other role sees empty tables. The queries in [Upgrading from 1.x to 2.0](#upgrading-from-1x-to-20) check both. The Supabase service role bypasses RLS; the public `anon` key does not. Do not change the RLS policies or expose the service-role key to fix a login problem.
 
 ### Remote MCP behind a reverse proxy
 

@@ -2,7 +2,7 @@
 
 ## Local development
 
-Follow the [local quick start](README.md#quick-start) with Node.js 24 LTS and a dedicated, non-production Supabase project. Use the [self-hosting guide](docs/self-hosting.md) if you are testing deployment or need help with database permissions and authentication.
+Follow the [local quick start](README.md#quick-start) with Node.js 20 (the version CI tests) and a dedicated, non-production Supabase project. Use the [self-hosting guide](docs/self-hosting.md) if you are testing deployment or need help with database permissions and authentication.
 
 ---
 
