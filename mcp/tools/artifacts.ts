@@ -15,7 +15,7 @@ import { checkArtifactContent, RUBRIC_ARTIFACT_TYPE } from '@/lib/artifacts/rubr
 import { outputTypeOverride, unknownOutputTypeError, unknownScoreOutputTypeError } from '@/lib/skills/output-types';
 import { artifactScoreSchema, toStoredScore } from '@/lib/artifacts/score';
 import { resolveRunId } from '../lib/run-id.js';
-import { checkUpdateShape, planSkillSave, raiseScoreDecision, reviewWithoutScoreError, saveArtifactSkillArgs, storedOutputType } from '../lib/skill-save.js';
+import { checkUpdateShape, planRescore, planSkillSave, raiseScoreDecision, reviewWithoutScoreError, saveArtifactSkillArgs, scoreRouteBody, storedOutputType } from '../lib/skill-save.js';
 import { text, error } from '../lib/response.js';
 import { resolveCampaignId } from '../lib/resolvers.js';
 
@@ -201,17 +201,23 @@ export function registerArtifactTools(server: McpServer) {
         // instead of inserting a duplicate (handles Claude Desktop retries).
         // Scoped to createdBy='mcp' so a UI-created artifact with the same
         // (campaignId,title,type) doesn't suppress a legitimate MCP write.
-        const recentDuplicate = await prisma.artifact.findFirst({
-          where: {
-            campaignId: resolvedCampaignId!,
-            title,
-            type,
-            createdBy: 'mcp',
-            createdAt: { gte: new Date(Date.now() - 60_000) },
-          },
-          orderBy: { createdAt: 'desc' },
-        });
-        if (recentDuplicate) {
+        // A scored or run-linked save is a deliberate deliverable (a redraft
+        // can follow its draft within seconds), so the retry guard never
+        // swallows one; any other save is a retry only with the same content.
+        const recentDuplicate = score || run_id
+          ? null
+          : await prisma.artifact.findFirst({
+              where: {
+                campaignId: resolvedCampaignId!,
+                title,
+                type,
+                content,
+                createdBy: 'mcp',
+                createdAt: { gte: new Date(Date.now() - 60_000) },
+              },
+              orderBy: { createdAt: 'desc' },
+            });
+        if (recentDuplicate && recentDuplicate.content === content) {
           return text(JSON.stringify({ ...recentDuplicate, _duplicate: true }, null, 2));
         }
 
@@ -229,17 +235,7 @@ export function registerArtifactTools(server: McpServer) {
         });
         const decision = await raiseScoreDecision(plan, artifact, score_notes);
         const scoreRoute = plan.route && plan.lines
-          ? {
-              outcome: plan.route.outcome,
-              score: plan.route.scaled,
-              scale: plan.route.scale,
-              high: plan.lines.high,
-              low: plan.lines.low,
-              rubric: plan.lines.source,
-              status: artifact.status,
-              decision_id: decision.id,
-              ...(decision.error ? { decision_error: decision.error } : {}),
-            }
+          ? scoreRouteBody(plan, artifact.status, decision)
           : score
             ? { outcome: null, note: 'Score stored. No rubric with high and low lines for this output type, so nothing was routed.' }
             : undefined;
@@ -310,7 +306,7 @@ export function registerArtifactTools(server: McpServer) {
         // template requires that the previous content had (mcp/lib/skill-save.ts).
         // An explicit output_type makes any artifact a deliverable of that type.
         if (content !== undefined && (existing.skillUsed || existing.runId || typeOverride)) {
-          const runLookup = await resolveRunId(existing.runId ?? undefined);
+          const runLookup = await resolveRunId(existing.runId ?? undefined, { open: false });
           const shape = checkUpdateShape({
             previousContent: existing.content,
             content,
@@ -326,21 +322,36 @@ export function registerArtifactTools(server: McpServer) {
         // A score on its own is about this artifact as it is: store it in
         // place rather than forking a version that only differs by its score.
         const edits = title !== undefined || content !== undefined || tags !== undefined;
+        // A score is routed as on save: the rubric's lines set the status,
+        // then the decision is raised (mcp/lib/skill-save.ts planRescore).
+        const rescore = score !== undefined
+          ? await planRescore({
+              artifact: { status: existing.status, type: existing.type, content: nextContent ?? existing.content, skillUsed: existing.skillUsed, runId: existing.runId },
+              score,
+            })
+          : null;
+
+        let targetId = artifact_id;
         if (!edits && storedScore !== undefined) {
-          await updateArtifact(artifact_id, { score: storedScore });
-          return text(JSON.stringify(await getArtifact(artifact_id), null, 2));
+          await updateArtifact(artifact_id, { score: storedScore, ...(rescore?.status ? { status: rescore.status } : {}) });
+        } else {
+          const newVersion = await createArtifactVersion(artifact_id, {
+            title: title ?? existing.title,
+            content: nextContent ?? existing.content,
+            tags,
+            createdBy: 'mcp',
+            ...(storedScore !== undefined ? { score: storedScore } : {}),
+          });
+          targetId = newVersion.id;
+          // A new version starts as a draft; a score above the low line sends it to review.
+          if (rescore?.status) await updateArtifact(targetId, { status: rescore.status });
         }
 
-        const newVersion = await createArtifactVersion(artifact_id, {
-          title: title ?? existing.title,
-          content: nextContent ?? existing.content,
-          tags,
-          createdBy: 'mcp',
-          ...(storedScore !== undefined ? { score: storedScore } : {}),
-        });
-
-        const result = await getArtifact(newVersion.id);
-        return text(JSON.stringify(result, null, 2));
+        const result = await getArtifact(targetId);
+        if (!rescore) return text(JSON.stringify(result, null, 2));
+        const decision = await raiseScoreDecision(rescore.plan, { id: targetId, title: title ?? existing.title });
+        const scoreRoute = scoreRouteBody(rescore.plan, rescore.status ?? existing.status, decision);
+        return text(JSON.stringify({ ...result, score_route: scoreRoute }, null, 2));
       } catch (err) {
         console.error('[quiver-mcp] update_artifact error:', err);
         return error(

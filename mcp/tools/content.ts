@@ -20,6 +20,18 @@ import { getActiveContext } from '@/lib/db/context';
 import { text, error } from '../lib/response.js';
 import { resolveCampaignId } from '../lib/resolvers.js';
 import { resolveRunId } from '../lib/run-id.js';
+
+/**
+ * Statuses an MCP caller may set on a content piece. Approving and
+ * publishing happen only in the Quiver app, so an agent can never make a
+ * piece public through the public content API.
+ */
+export const MCP_CONTENT_STATUSES = ['draft', 'review', 'archived'] as const;
+
+function mcpStatusError(status: string | undefined, allowed: readonly string[]): string | null {
+  if (status === undefined || allowed.includes(status)) return null;
+  return `Status '${status}' cannot be set over MCP: content is approved and published only in the Quiver app. Use ${allowed.join(', ')}.`;
+}
 import { checkSkillShape } from '../lib/skill-save.js';
 import { outputTypeOverride, unknownOutputTypeError } from '@/lib/skills/output-types';
 
@@ -135,7 +147,7 @@ export function registerContentTools(server: McpServer) {
   // -----------------------------------------------------------------------
   server.tool(
     'save_content',
-    'Create a new content piece. Returns the created piece with its public API URL.',
+    'Create a new content piece as a draft (or for review). Returns the created piece with its public API URL, which serves it only once a person publishes it in the Quiver app.',
     {
       title: z.string().describe('Content title'),
       body: z.string().describe('Content body (markdown)'),
@@ -152,13 +164,15 @@ export function registerContentTools(server: McpServer) {
       og_image_url: z.string().optional().describe('OG image URL'),
       campaign_id: z.string().optional().describe('Campaign ID'),
       campaign_name: z.string().optional().describe('Campaign name'),
-      status: z.string().optional().default('draft').describe('Initial status'),
+      status: z.string().optional().default('draft').describe('Initial status: draft (default) or review. Publishing happens only in the Quiver app.'),
       run_id: z.string().trim().min(1).max(64).optional().describe('The run_id get_skill returned; stored on the piece'),
       skill_used: z.string().trim().max(100).optional().describe('The Artemis skill that produced the body (artemis:<name>); used for the shape check, not stored'),
       output_type: z.string().trim().max(64).optional().describe("The skill's output type whose template the body follows; selects the template for the shape check. Refused when no catalog skill declares it and the workspace has no rubric for it"),
     },
     async (args) => {
       try {
+        const statusRefusal = mcpStatusError(args.status, ['draft', 'review']);
+        if (statusRefusal) return error(statusRefusal);
         const unknownType = await unknownOutputTypeError(args.output_type);
         if (unknownType) return error(unknownType);
         const runLookup = await resolveRunId(args.run_id);
@@ -281,14 +295,14 @@ export function registerContentTools(server: McpServer) {
   // -----------------------------------------------------------------------
   server.tool(
     'update_content',
-    'Update fields on an existing content piece.',
+    'Update fields on an existing content piece. Status may be draft, review or archived; approving and publishing happen only in the Quiver app.',
     {
       content_id: z.string().optional().describe('Content piece ID'),
       slug: z.string().optional().describe('Content piece slug (for lookup)'),
       title: z.string().optional().describe('New title'),
       body: z.string().optional().describe('New body'),
       content_type: z.string().optional().describe('New content type'),
-      status: z.string().optional().describe('New status'),
+      status: z.string().optional().describe('New status: draft, review or archived'),
       excerpt: z.string().optional().describe('New excerpt'),
       meta_title: z.string().optional().describe('New meta title'),
       meta_description: z.string().optional().describe('New meta description'),
@@ -301,6 +315,8 @@ export function registerContentTools(server: McpServer) {
     },
     async (args) => {
       try {
+        const statusRefusal = mcpStatusError(args.status, MCP_CONTENT_STATUSES);
+        if (statusRefusal) return error(statusRefusal);
         // Validate content_type if provided
         const VALID_CONTENT_TYPES = [
           'blog_post', 'case_study', 'landing_page', 'changelog',

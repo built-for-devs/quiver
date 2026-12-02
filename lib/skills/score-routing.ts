@@ -34,8 +34,8 @@ export interface ScoreRoute {
   /** The score on the rubric's scale, rounded to one decimal. */
   scaled: number;
   scale: 10 | 100;
-  /** The score out of 100, for the decision's `score` field. */
-  out_of_100: number;
+  /** The score out of 10, one decimal, for the decision's `score` field (as the rubrics and conventions put it). */
+  out_of_10: number;
   status: 'review' | 'draft';
 }
 
@@ -48,7 +48,7 @@ export function routeScore(score: { value: number; max: number }, lines: Thresho
     outcome,
     scaled,
     scale,
-    out_of_100: Math.round(ratio * 1000) / 10,
+    out_of_10: Math.round(ratio * 100) / 10,
     status: outcome === 'below_low' ? 'draft' : 'review',
   };
 }

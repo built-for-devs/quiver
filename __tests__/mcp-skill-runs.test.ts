@@ -226,6 +226,24 @@ describe('save tools carry run_id', () => {
     expect(h.createContentPiece).not.toHaveBeenCalled();
   });
 
+  it('save_content never publishes over MCP: draft or review only', async () => {
+    for (const status of ['published', 'approved']) {
+      const res = await call('save_content', { title: 'Post', body: 'Body', content_type: 'blog_post', status });
+      expect(res.isError, status).toBe(true);
+      expect(res.text).toMatch(/published only in the Quiver app/);
+    }
+    expect(h.createContentPiece).not.toHaveBeenCalled();
+    expect((await call('save_content', { title: 'Post', body: 'Body', content_type: 'blog_post', status: 'review' })).isError).toBe(false);
+  });
+
+  it('update_content cannot move a piece to approved or published over MCP', async () => {
+    for (const status of ['published', 'approved']) {
+      const res = await call('update_content', { content_id: 'cp_1', status });
+      expect(res.isError, status).toBe(true);
+      expect(res.text).toMatch(/published only in the Quiver app/);
+    }
+  });
+
   it('save_content without run_id stores none', async () => {
     await call('save_content', { title: 'Post', body: 'Body', content_type: 'blog_post', status: 'draft' });
     expect(h.getRun).not.toHaveBeenCalled();

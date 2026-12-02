@@ -15,7 +15,8 @@
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { raiseDecision } from '@/lib/decisions/service';
-import { toStoredScore } from '@/lib/artifacts/score';
+import { readArtifactScore, toStoredScore } from '@/lib/artifacts/score';
+import { outputTypeOverride } from '@/lib/skills/output-types';
 import { RUBRIC_ARTIFACT_TYPE } from '@/lib/artifacts/rubric';
 import { deliverableSkillName, resolveDeliverable, resolveSaveDeliverable, scoreLines, shapeRefusal, type Deliverable, type ScoreLines } from '@/lib/skills/save-checks';
 import { getCatalog } from '@/lib/skills/catalog';
@@ -174,17 +175,42 @@ export async function reviewWithoutScoreError(artifact: {
   runId: string | null;
   score: unknown;
 }): Promise<string | null> {
-  if (artifact.type === RUBRIC_ARTIFACT_TYPE || (artifact.score !== null && artifact.score !== undefined)) return null;
-  if (!artifact.skillUsed && !artifact.runId) return null;
+  if (artifact.type === RUBRIC_ARTIFACT_TYPE) return null;
+  const hasScore = artifact.score !== null && artifact.score !== undefined;
+  const stored = readArtifactScore(artifact.score);
+  // A score Quiver cannot read (an older shape) counts as scored.
+  if (hasScore && !stored) return null;
+  if (!artifact.skillUsed && !artifact.runId && !stored) return null;
   const run = artifact.runId ? await getRun(artifact.runId) : null;
-  const deliverable = await resolveSaveDeliverable({ runSkill: run?.skill, skillUsed: artifact.skillUsed, content: artifact.content });
+  const deliverable = await resolveSaveDeliverable({
+    outputType: outputTypeOverride(stored?.rubric_output_type === 'unknown' ? undefined : stored?.rubric_output_type),
+    runSkill: run?.skill,
+    skillUsed: artifact.skillUsed,
+    content: artifact.content,
+  });
   if (!deliverable.outputType) return null;
   const lines = await scoreLines(deliverable, null);
   if (!lines) return null;
+  if (stored) {
+    // Scored: it may go to review unless the score is below the low line.
+    const route = routeScore(stored, lines);
+    return route.outcome === 'below_low'
+      ? `This ${deliverable.outputType} scored ${route.scaled}/${route.scale}, below the rubric's low line (${lines.low}), so it cannot go to review. Redraft it, rescore it with update_artifact's score, then move it to review.`
+      : null;
+  }
+  if (!artifact.skillUsed && !artifact.runId) return null;
   return (
     `This ${deliverable.outputType} has no rubric score, so it cannot go to review. Score it against its rubric ` +
     `(high ${lines.high}, low ${lines.low}) and record it with update_artifact's score, or save it with save_artifact's score, then move it to review.`
   );
+}
+
+/** Longest title a score-decision question quotes, so the question stays under the 500-character cap. */
+const MAX_QUESTION_TITLE_CHARS = 200;
+
+function questionTitle(title: string): string {
+  const flat = title.replace(/\s+/g, ' ').trim();
+  return flat.length > MAX_QUESTION_TITLE_CHARS ? `${flat.slice(0, MAX_QUESTION_TITLE_CHARS - 1)}…` : flat;
 }
 
 /**
@@ -202,26 +228,75 @@ export async function raiseScoreDecision(
   const skill = deliverableSkillName(plan.deliverable);
   const scoreText = `${route.scaled}/${route.scale}`;
   const between = route.outcome === 'between';
+  const title = questionTitle(artifact.title);
   const result = await raiseDecision(
     {
       type: 'yes_no',
       question: between
-        ? `Ship "${artifact.title}" as it is? It scored ${scoreText}, between the rubric's low (${plan.lines.low}) and high (${plan.lines.high}) lines.`
-        : `Redraft "${artifact.title}"? It scored ${scoreText}, below the rubric's low line (${plan.lines.low}), and is saved as a draft.`,
+        ? `Ship "${title}" as it is? It scored ${scoreText}, between the rubric's low (${plan.lines.low}) and high (${plan.lines.high}) lines.`
+        : `Redraft "${title}"? It scored ${scoreText}, below the rubric's low line (${plan.lines.low}), and is saved as a draft.`,
       summary: scoreNotes,
       skill,
       artifactId: artifact.id,
       recommend: between ? undefined : 'yes',
       reason: scoreNotes?.slice(0, 2000),
-      score: Math.min(100, route.out_of_100),
+      score: Math.min(10, route.out_of_10),
       ...(between || !skill ? {} : { action: { skill, params: { step: 'redraft', artifact_id: artifact.id } } }),
       idempotencyKey: scoreDecisionKey(artifact.id, route.outcome),
     },
-    MCP_ACTOR
+    MCP_ACTOR,
+    { serverKey: true }
   );
   if (!result.ok) {
     console.error('[quiver-mcp] score decision not raised:', result.error);
     return { id: null, error: result.error };
   }
   return { id: result.decision.id };
+}
+
+/** What `score_route` reports for a routed score. */
+export function scoreRouteBody(plan: Pick<SkillSavePlan, 'route' | 'lines'>, status: string, decision: { id: string | null; error?: string }) {
+  if (!plan.route || !plan.lines) return undefined;
+  return {
+    outcome: plan.route.outcome,
+    score: plan.route.scaled,
+    scale: plan.route.scale,
+    high: plan.lines.high,
+    low: plan.lines.low,
+    rubric: plan.lines.source,
+    status,
+    decision_id: decision.id,
+    ...(decision.error ? { decision_error: decision.error } : {}),
+  };
+}
+
+/**
+ * update_artifact's score, routed the way save_artifact routes one: the
+ * rubric's lines decide the status (`review` or `draft`) and the decision.
+ * The output type is the score's `rubric_output_type`, else the artifact's
+ * skill. Null when the artifact is a rubric or the type has no lines.
+ * `status` is set only for an artifact in draft or review: a rescore never
+ * moves an approved, live or archived artifact back; it still raises the
+ * decision.
+ */
+export async function planRescore(input: {
+  artifact: { status: string; type: string; content: string; skillUsed: string | null; runId: string | null };
+  score: { value: number; max: number; rubric_output_type: string };
+}): Promise<{ plan: SkillSavePlan; status?: 'review' | 'draft' } | null> {
+  const { artifact, score } = input;
+  if (artifact.type === RUBRIC_ARTIFACT_TYPE) return null;
+  const run = artifact.runId ? await getRun(artifact.runId) : null;
+  const named = score.rubric_output_type.trim().toLowerCase() === 'unknown' ? undefined : score.rubric_output_type;
+  const deliverable = await resolveSaveDeliverable({
+    outputType: outputTypeOverride(named),
+    runSkill: run?.skill,
+    skillUsed: artifact.skillUsed,
+    content: artifact.content,
+  });
+  if (!deliverable.outputType) return null;
+  const lines = await scoreLines(deliverable, null);
+  if (!lines) return null;
+  const route = routeScore(score, lines);
+  const movable = artifact.status === 'draft' || artifact.status === 'review';
+  return { plan: { deliverable, route, lines }, ...(movable ? { status: route.status } : {}) };
 }

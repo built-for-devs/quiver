@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   getArtifacts: vi.fn(),
   getArtifact: vi.fn(),
   findUnique: vi.fn(),
+  findFirst: vi.fn(async () => null),
   updateArtifact: vi.fn(),
   createArtifactVersion: vi.fn(),
   transitionArtifactStatus: vi.fn(),
@@ -34,7 +35,7 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
 });
 vi.mock('@/lib/db', () => ({
   prisma: {
-    artifact: { findFirst: vi.fn(async () => null), findUnique: (...a: unknown[]) => h.findUnique(...a) },
+    artifact: { findFirst: (...a: unknown[]) => h.findFirst(...a), findUnique: (...a: unknown[]) => h.findUnique(...a) },
     contentPiece: { findFirst: vi.fn(async () => null) },
   },
 }));
@@ -102,6 +103,7 @@ beforeEach(() => {
   h.createArtifactVersion.mockImplementation(async () => ({ id: 'art_v2' }));
   h.updateArtifact.mockImplementation(async (id: string) => ({ id }));
   h.raiseDecision.mockResolvedValue({ ok: true, decision: { id: 'dec_1' }, created: true });
+  h.findFirst.mockResolvedValue(null);
 });
 
 describe('shape', () => {
@@ -390,7 +392,7 @@ describe('score lines', () => {
   it('routes on the rubric scale: above high, between (inclusive), below low', () => {
     expect(routeScore({ value: 27, max: 30 }, { high: 8, low: 5 })).toMatchObject({ outcome: 'above_high', scaled: 9, scale: 10, status: 'review' });
     expect(routeScore({ value: 24, max: 30 }, { high: 8, low: 5 })).toMatchObject({ outcome: 'between', scaled: 8, status: 'review' });
-    expect(routeScore({ value: 12, max: 30 }, { high: 8, low: 5 })).toMatchObject({ outcome: 'below_low', scaled: 4, status: 'draft', out_of_100: 40 });
+    expect(routeScore({ value: 12, max: 30 }, { high: 8, low: 5 })).toMatchObject({ outcome: 'below_low', scaled: 4, status: 'draft', out_of_10: 4 });
     expect(routeScore({ value: 70, max: 100 }, { high: 80, low: 50 })).toMatchObject({ outcome: 'between', scale: 100 });
   });
 
@@ -421,8 +423,9 @@ describe('score lines', () => {
     const body = JSON.parse((await save({ value: 20, max: 30 })).text);
     expect(h.createArtifact).toHaveBeenCalledWith(expect.objectContaining({ status: 'review' }));
     expect(h.raiseDecision).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'yes_no', artifactId: 'art_1', idempotencyKey: 'score:art_1:between', score: 66.7 }),
-      'mcp'
+      expect.objectContaining({ type: 'yes_no', artifactId: 'art_1', idempotencyKey: 'score:art_1:between', score: 6.7 }),
+      'mcp',
+      { serverKey: true }
     );
     expect(body.score_route).toMatchObject({ outcome: 'between', decision_id: 'dec_1' });
   });
@@ -436,7 +439,8 @@ describe('score lines', () => {
         idempotencyKey: scoreDecisionKey('art_1', 'below_low'),
         action: { skill: 'positioning-memo', params: { step: 'redraft', artifact_id: 'art_1' } },
       }),
-      'mcp'
+      'mcp',
+      { serverKey: true }
     );
   });
 
@@ -589,6 +593,81 @@ describe('score.rubric_output_type on update_artifact', () => {
   it('exempts a rubric artifact, as for output_type', async () => {
     h.getArtifact.mockResolvedValue({ ...note, type: 'rubric' });
     expect((await call(tools(registerArtifactTools), 'update_artifact', { artifact_id: 'art_5', score: scoreOf('field-notes') })).isError).toBe(false);
+  });
+});
+
+describe('review fixes: score decisions, redrafts and rescoring', () => {
+  const memo = { id: 'art_1', type: 'positioning', title: 'Memo', status: 'draft', content: memoExample, skillUsed: 'artemis:positioning-memo', runId: null, score: null };
+  const scoreOf = (value: number) => ({ value, max: 30, rubric_output_type: 'positioning-memo' });
+
+  it('stores the decision score out of 10, as the rubrics put it', async () => {
+    await call(tools(registerArtifactTools), 'save_artifact', { title: 'Memo', type: 'positioning', content: memoExample, run_id: 'run_1', score: { value: 6, max: 30 } });
+    expect(h.raiseDecision).toHaveBeenCalledWith(expect.objectContaining({ score: 2 }), 'mcp', { serverKey: true });
+  });
+
+  it('a redraft saved within 60 seconds is saved and routed, not swallowed as a retry', async () => {
+    h.findFirst.mockResolvedValue({ id: 'art_0', title: 'Memo', type: 'positioning', content: 'older draft', createdAt: new Date() });
+    const res = await call(tools(registerArtifactTools), 'save_artifact', { title: 'Memo', type: 'positioning', content: memoExample, run_id: 'run_1', score: { value: 27, max: 30 } });
+    expect(JSON.parse(res.text)._duplicate).toBeUndefined();
+    expect(h.createArtifact).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(res.text).score_route).toMatchObject({ outcome: 'above_high' });
+  });
+
+  it('a plain retry with the same content is still returned as the duplicate', async () => {
+    h.findFirst.mockResolvedValue({ id: 'art_0', title: 'Note', type: 'other', content: 'free text', createdAt: new Date() });
+    const res = await call(tools(registerArtifactTools), 'save_artifact', { title: 'Note', type: 'other', content: 'free text' });
+    expect(JSON.parse(res.text)).toMatchObject({ id: 'art_0', _duplicate: true });
+    expect(h.createArtifact).not.toHaveBeenCalled();
+  });
+
+  it('update_artifact routes a score like a save: status, then the decision', async () => {
+    h.getArtifact.mockResolvedValue(memo);
+    const between = JSON.parse((await call(tools(registerArtifactTools), 'update_artifact', { artifact_id: 'art_1', score: scoreOf(20) })).text);
+    expect(h.updateArtifact).toHaveBeenCalledWith('art_1', expect.objectContaining({ status: 'review' }));
+    expect(h.raiseDecision).toHaveBeenLastCalledWith(expect.objectContaining({ idempotencyKey: 'score:art_1:between' }), 'mcp', { serverKey: true });
+    expect(between.score_route).toMatchObject({ outcome: 'between', decision_id: 'dec_1' });
+
+    h.updateArtifact.mockClear();
+    h.getArtifact.mockResolvedValue({ ...memo, status: 'review' });
+    await call(tools(registerArtifactTools), 'update_artifact', { artifact_id: 'art_1', score: scoreOf(6) });
+    expect(h.updateArtifact).toHaveBeenCalledWith('art_1', expect.objectContaining({ status: 'draft' }));
+    expect(h.raiseDecision).toHaveBeenLastCalledWith(expect.objectContaining({ idempotencyKey: 'score:art_1:below_low' }), 'mcp', { serverKey: true });
+  });
+
+  it('update_artifact with new content and a score routes the new version', async () => {
+    h.getArtifact.mockResolvedValue(memo);
+    await call(tools(registerArtifactTools), 'update_artifact', { artifact_id: 'art_1', content: memoExample + '\nMore.', score: scoreOf(20) });
+    expect(h.updateArtifact).toHaveBeenCalledWith('art_v2', expect.objectContaining({ status: 'review' }));
+    expect(h.raiseDecision).toHaveBeenLastCalledWith(expect.objectContaining({ idempotencyKey: 'score:art_v2:between' }), 'mcp', { serverKey: true });
+  });
+
+  it('a rescore never moves an approved or live artifact back', async () => {
+    h.getArtifact.mockResolvedValue({ ...memo, status: 'live' });
+    await call(tools(registerArtifactTools), 'update_artifact', { artifact_id: 'art_1', score: scoreOf(6) });
+    expect(h.updateArtifact).not.toHaveBeenCalledWith('art_1', expect.objectContaining({ status: expect.anything() }));
+    expect(h.raiseDecision).toHaveBeenCalled();
+  });
+
+  it('update_artifact_status refuses review when the stored score is below the low line', async () => {
+    h.findUnique.mockResolvedValue({ ...memo, score: scoreOf(6) });
+    const res = await call(tools(registerArtifactTools), 'update_artifact_status', { artifact_id: 'art_1', status: 'review' });
+    expect(res.isError).toBe(true);
+    expect(res.text).toMatch(/below the rubric's low line/);
+    expect(h.transitionArtifactStatus).not.toHaveBeenCalled();
+  });
+
+  it('keeps a score decision question within 500 characters, however long the title', async () => {
+    await call(tools(registerArtifactTools), 'save_artifact', { title: 'T'.repeat(450), type: 'positioning', content: memoExample, run_id: 'run_1', score: { value: 20, max: 30 } });
+    const question = (h.raiseDecision.mock.calls[0][0] as { question: string }).question;
+    expect(question.length).toBeLessThanOrEqual(500);
+    expect(question).toMatch(/…" as it is\?/);
+  });
+
+  it('update_artifact reads the shape of an artifact whose run has finished', async () => {
+    h.getRun.mockResolvedValue({ id: 'run_1', job: 'positioning-memo', skill: 'positioning-memo', status: 'done', host: 'claude-app' });
+    h.getArtifact.mockResolvedValue({ ...memo, skillUsed: null, runId: 'run_1' });
+    const res = await call(tools(registerArtifactTools), 'update_artifact', { artifact_id: 'art_1', content: '## 1. Decision\n' });
+    expect(JSON.parse(res.text)).toMatchObject({ error: 'missing_sections' });
   });
 });
 
