@@ -106,6 +106,8 @@ If your database was migrated before that migration was applied, first sign-in c
 grant select on table public.team_members, public.context_versions to service_role;
 ```
 
+Migration `0009a_row_level_security` enables row-level security on every Quiver table, with no policies, so the `anon` and `authenticated` roles that the public anon key uses see nothing through the Data API. The app is unaffected: Prisma connects as the table owner and the service role bypasses RLS. If your `DATABASE_URL` uses a role that is neither the owner nor `BYPASSRLS`, grant it `BYPASSRLS` or connect as the owner.
+
 Grant only `SELECT` to `service_role`. Do not grant access to `anon` or `authenticated` to work around the error. After you fix the grants, reload the app and continue onboarding. Do not create a second account.
 
 ## Environment variables

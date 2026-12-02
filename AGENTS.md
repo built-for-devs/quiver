@@ -70,6 +70,7 @@ The `/skills` directory contains a pinned copy of `coreyhaines31/marketingskills
 - Every `lib/ai/` file opens with a comment block: what it does, what it reads from, what it produces, important edge cases.
 - Every API route has explicit error handling. Never return a 500 with no body.
 - Prisma for all database access. No raw SQL except in documented edge cases.
+- Every table has row-level security enabled, with no policies (`0009a_row_level_security`). A migration that creates a table enables it in the same migration; `__tests__/row-level-security.test.ts` fails otherwise. Never add `FORCE ROW LEVEL SECURITY`: the app connects as the table owner.
 - Token-streaming routes use `ReadableStream`; polling is acceptable for async background processing states (for example research post-processing).
 - shadcn components for all UI primitives. No custom button/input/dialog components.
 - Server components by default. `'use client'` only where interactivity requires it.
