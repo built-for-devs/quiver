@@ -38,6 +38,8 @@ import { safeErrorMessage } from '@/lib/utils';
 import { registerAllTools } from '@/mcp/lib/register-tools';
 import { READ_ONLY_TOOLS, restrictToolRegistration, type McpRole } from '@/mcp/lib/read-only-tools';
 import { timingSafeEqual } from 'node:crypto';
+import { MAX_MCP_REQUEST_BYTES } from '@/lib/mcp/door-limits';
+import { authThrottled, clientKey, readCappedBody, recordAuthFailure, warnShortSecretsOnce } from '@/lib/mcp/http-guard';
 
 // Prisma requires the Node.js runtime (no Edge runtime support).
 export const runtime = 'nodejs';
@@ -123,23 +125,10 @@ function timingSafeEqualString(a: string, b: string): boolean {
 }
 
 /**
- * For a read-only caller, finds the first tools/call in the JSON-RPC body
- * (single message or batch) that names a tool outside READ_ONLY_TOOLS.
- * Returns null when there is none or the body is not JSON; the transport
- * reports malformed bodies itself.
+ * For a read-only caller, finds the first tools/call in the parsed JSON-RPC
+ * body (single message or batch) that names a tool outside READ_ONLY_TOOLS.
  */
-async function findForbiddenToolCall(
-  request: Request,
-): Promise<{ id: unknown; name: string } | null> {
-  if (request.method !== 'POST') return null;
-
-  let body: unknown;
-  try {
-    body = await request.clone().json();
-  } catch {
-    return null;
-  }
-
+function findForbiddenToolCall(body: unknown): { id: unknown; name: string } | null {
   const messages = Array.isArray(body) ? body : [body];
   for (const message of messages) {
     if (typeof message !== 'object' || message === null) continue;
@@ -154,9 +143,23 @@ async function findForbiddenToolCall(
   return null;
 }
 
+/** A JSON-RPC error response with no id (the request could not be read). */
+function rpcError(status: number, code: number, message: string): Response {
+  return NextResponse.json({ jsonrpc: '2.0', id: null, error: { code, message } }, { status });
+}
+
 async function handleRequest(request: Request): Promise<Response> {
+  warnShortSecretsOnce();
+  const client = clientKey(request);
+  if (authThrottled(client)) {
+    return NextResponse.json(
+      { error: 'Too many failed attempts', hint: 'Too many requests with a wrong token from this client. Wait a minute.' },
+      { status: 429, headers: { 'Retry-After': '60' } },
+    );
+  }
   const role = authenticate(request);
   if (role === null) {
+    await recordAuthFailure(client);
     return NextResponse.json(
       {
         error: 'Unauthorized',
@@ -170,8 +173,23 @@ async function handleRequest(request: Request): Promise<Response> {
   }
 
   try {
+    // The body is read once, capped before anything parses it, then parsed
+    // once and handed to the transport.
+    let parsedBody: unknown;
+    if (request.method === 'POST') {
+      const read = await readCappedBody(request, MAX_MCP_REQUEST_BYTES);
+      if (!read.ok) {
+        return rpcError(413, -32600, `Request body over ${MAX_MCP_REQUEST_BYTES} bytes. Send less in one call.`);
+      }
+      try {
+        parsedBody = JSON.parse(read.text);
+      } catch {
+        return rpcError(400, -32700, 'Parse error: the request body is not JSON.');
+      }
+    }
+
     if (role === 'readonly') {
-      const forbidden = await findForbiddenToolCall(request);
+      const forbidden = findForbiddenToolCall(parsedBody);
       if (forbidden) {
         return NextResponse.json(
           {
@@ -197,7 +215,9 @@ async function handleRequest(request: Request): Promise<Response> {
     });
 
     await server.connect(transport);
-    return await transport.handleRequest(request);
+    return request.method === 'POST'
+      ? await transport.handleRequest(request, { parsedBody })
+      : await transport.handleRequest(request);
   } catch (err) {
     return NextResponse.json(
       { error: safeErrorMessage(err, 'Failed to process MCP request') },

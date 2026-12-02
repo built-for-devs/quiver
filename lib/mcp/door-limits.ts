@@ -6,13 +6,19 @@
  *
  *     get_skill_per_day          get_skill calls per UTC day
  *     writes_per_day             write-tool calls per UTC day
- *     calls_per_user_per_minute  tool calls per key per minute (the full key,
- *                                the read-only key and the stdio server each
- *                                count separately)
+ *     run_starts_per_day         run_started calls per UTC day, so jobs and
+ *                                runs cannot grow without bound
+ *     calls_per_user_per_minute  tool, prompt and resource calls per key per
+ *                                minute (the full key, the read-only key and
+ *                                the stdio server each count separately)
  *     max_argument_bytes         UTF-8 bytes of one call's JSON arguments
- *                                (1 MB by default; the tools that take a long
- *                                body or transcript have no cap of their own
- *                                unless the workspace sets one)
+ *                                (1 MB by default; 4.5 MB for the tools that
+ *                                take a long body or transcript, unless the
+ *                                workspace sets one value for every tool)
+ *
+ *   These are guardrails against a runaway or looping client, not a security
+ *   boundary: counters are per process, and anyone holding a key can reach
+ *   the caps. Access control is the bearer keys.
  *
  *   Over a cap the call is refused by name (`refused: <door>`) with the
  *   limit, and the handler never runs. The values are the `doorLimits`
@@ -29,10 +35,13 @@
  *
  * Edge cases:
  *   - A read tool (get_*, list_*) counts only towards the per-minute cap;
- *     get_skill has its own daily cap and is not a write. Nor are the
- *     WRITE_DOOR_EXEMPT_TOOLS (set_door_limits, get_door_limits, run_started,
- *     run_finished): reaching the write cap must not stop anyone raising
- *     it, or a run from closing.
+ *     get_skill (per key) and run_started have their own daily caps and are
+ *     not writes. Nor are the WRITE_DOOR_EXEMPT_TOOLS (set_door_limits,
+ *     get_door_limits, run_finished): reaching the write cap must not stop
+ *     anyone raising it, or a run from closing.
+ *   - The daily door is checked before the minute door, and a call refused by
+ *     the minute door gives its daily slot back, so a refused call spends
+ *     nothing.
  *   - The day is the UTC day; the window key carries the date, so it rolls
  *     over at midnight UTC.
  *   - A stored value that is not valid reads as the default.
@@ -41,33 +50,38 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { readSetting, writeSetting } from '@/lib/db/workspace-settings';
-import { takeSlot } from '@/lib/mcp/door-counter';
+import { releaseSlot, takeSlot } from '@/lib/mcp/door-counter';
+import { LOCK_NAMES, withWorkspaceLock } from '@/lib/db/workspace-lock';
 
 export const DOOR_LIMITS_KEY = 'doorLimits';
 
 export const DOOR_LIMIT_DEFAULTS = {
   get_skill_per_day: 300,
   writes_per_day: 2000,
+  run_starts_per_day: 1000,
   calls_per_user_per_minute: 60,
   max_argument_bytes: 1_000_000,
 } as const;
 
-/** The largest max_argument_bytes the setting accepts, and the cap of a tool with none of its own. */
-export const UNBOUNDED_ARGUMENT_BYTES = 100_000_000;
+/** The argument cap of a tool that takes a long body or transcript, and the largest max_argument_bytes the setting accepts. */
+export const LONG_ARGUMENT_BYTES = 4_500_000;
+
+/** The largest MCP request body /api/mcp reads: one call at LONG_ARGUMENT_BYTES plus its JSON-RPC envelope. */
+export const MAX_MCP_REQUEST_BYTES = 5_000_000;
 
 /**
  * Tools that take a body, a transcript or whole context fields with no cap
- * of their own, so the 1 MB default would refuse calls they always took.
+ * of their own: 4.5 MB instead of the 1 MB default.
  * They apply only while the workspace has not set `max_argument_bytes`;
  * once set, that value is the cap for every tool, these included.
  */
 export const TOOL_ARGUMENT_BYTE_OVERRIDES: Readonly<Record<string, number>> = {
-  save_content: UNBOUNDED_ARGUMENT_BYTES,
-  update_content: UNBOUNDED_ARGUMENT_BYTES,
-  save_research_entry: UNBOUNDED_ARGUMENT_BYTES,
-  update_research_entry: UNBOUNDED_ARGUMENT_BYTES,
-  apply_context_update: UNBOUNDED_ARGUMENT_BYTES,
-  propose_context_update: UNBOUNDED_ARGUMENT_BYTES,
+  save_content: LONG_ARGUMENT_BYTES,
+  update_content: LONG_ARGUMENT_BYTES,
+  save_research_entry: LONG_ARGUMENT_BYTES,
+  update_research_entry: LONG_ARGUMENT_BYTES,
+  apply_context_update: LONG_ARGUMENT_BYTES,
+  propose_context_update: LONG_ARGUMENT_BYTES,
 };
 
 /** The overrides a set `max_argument_bytes` lowers, so set_door_limits can say so. */
@@ -95,8 +109,9 @@ export const doorLimitsSchema = z
   .object({
     get_skill_per_day: z.number().int().min(1).max(100_000),
     writes_per_day: z.number().int().min(1).max(1_000_000),
+    run_starts_per_day: z.number().int().min(1).max(1_000_000),
     calls_per_user_per_minute: z.number().int().min(1).max(10_000),
-    max_argument_bytes: z.number().int().min(10_000).max(UNBOUNDED_ARGUMENT_BYTES),
+    max_argument_bytes: z.number().int().min(10_000).max(LONG_ARGUMENT_BYTES),
   })
   .partial()
   .strict();
@@ -130,21 +145,24 @@ export async function getDoorSettings(): Promise<{ limits: DoorLimits; flags: Do
   return { limits: readDoorLimits(stored), flags: readDoorSettingFlags(stored) };
 }
 
-/** Merge new values over the stored ones; `reset: true` goes back to the defaults. */
+/** Merge new values over the stored ones under the settings lock; `reset: true` goes back to the defaults. */
 export async function setDoorLimits(values: z.infer<typeof doorLimitsSchema>, reset = false): Promise<DoorLimits> {
-  const current = reset ? {} : ((await readSetting(DOOR_LIMITS_KEY)) as Record<string, unknown> | undefined) ?? {};
-  const next = { ...current, ...values };
-  await writeSetting(DOOR_LIMITS_KEY, Object.keys(next).length ? next : undefined);
-  return readDoorLimits(next);
+  return withWorkspaceLock(LOCK_NAMES.settings, async (tx) => {
+    const current = reset ? {} : ((await readSetting(DOOR_LIMITS_KEY, tx)) as Record<string, unknown> | undefined) ?? {};
+    const next = { ...current, ...values };
+    await writeSetting(DOOR_LIMITS_KEY, Object.keys(next).length ? next : undefined, tx);
+    return readDoorLimits(next);
+  });
 }
 
 /** Never counted or refused by the daily write door; still under the per-minute and size caps. */
-export const WRITE_DOOR_EXEMPT_TOOLS: ReadonlySet<string> = new Set(['set_door_limits', 'get_door_limits', 'run_started', 'run_finished']);
+export const WRITE_DOOR_EXEMPT_TOOLS: ReadonlySet<string> = new Set(['set_door_limits', 'get_door_limits', 'run_finished']);
 
-export function toolDoorKind(tool: string): 'get_skill' | 'read' | 'exempt' | 'write' {
+export function toolDoorKind(tool: string): 'get_skill' | 'run_start' | 'read' | 'exempt' | 'write' {
   if (tool === 'get_skill') return 'get_skill';
+  if (tool === 'run_started') return 'run_start';
   if (WRITE_DOOR_EXEMPT_TOOLS.has(tool)) return 'exempt';
-  if (tool.startsWith('get_') || tool.startsWith('list_')) return 'read';
+  if (tool.startsWith('get_') || tool.startsWith('list_') || tool.startsWith('prompt:') || tool.startsWith('resource:')) return 'read';
   return 'write';
 }
 
@@ -182,24 +200,31 @@ export async function checkDoor(
       message: `The arguments are ${bytes} bytes, over the ${byteLimit}-byte cap per call for ${input.tool}. Send less in one call.`,
     };
   }
+  // The daily door first, then the minute door; a refusal spends nothing.
+  const kind = toolDoorKind(input.tool);
+  let daily: { key: string } | null = null;
+  if (kind === 'get_skill' || kind === 'write' || kind === 'run_start') {
+    const door: DoorName = kind === 'get_skill' ? 'get_skill_per_day' : kind === 'run_start' ? 'run_starts_per_day' : 'writes_per_day';
+    const limit = limits[door];
+    // get_skill is budgeted per key, so the read-only key cannot spend the full key's budget.
+    const key = kind === 'get_skill' ? `${door}:${input.actor}:${utcDay(now)}` : `${door}:${utcDay(now)}`;
+    if (!(await takeSlot(key, limit, 26 * 60 * 60))) {
+      const what = kind === 'get_skill' ? 'get_skill calls' : kind === 'run_start' ? 'run_started calls' : 'writes';
+      return {
+        refused: door,
+        limit,
+        message: `This workspace reached its ${limit} ${what} for today (UTC). Raise it with set_door_limits; it resets at midnight UTC.`,
+      };
+    }
+    daily = { key };
+  }
   const minute = Math.floor(now.getTime() / 60_000);
   if (!(await takeSlot(`${input.actor}:minute:${minute}`, limits.calls_per_user_per_minute, 60))) {
+    if (daily) await releaseSlot(daily.key);
     return {
       refused: 'calls_per_user_per_minute',
       limit: limits.calls_per_user_per_minute,
       message: `Over ${limits.calls_per_user_per_minute} tool calls a minute for this key. Wait a minute and continue.`,
-    };
-  }
-  const kind = toolDoorKind(input.tool);
-  if (kind === 'read' || kind === 'exempt') return null;
-  const door: DoorName = kind === 'get_skill' ? 'get_skill_per_day' : 'writes_per_day';
-  const limit = limits[door];
-  if (!(await takeSlot(`${door}:${utcDay(now)}`, limit, 26 * 60 * 60))) {
-    const what = kind === 'get_skill' ? 'get_skill calls' : 'writes';
-    return {
-      refused: door,
-      limit,
-      message: `This workspace reached its ${limit} ${what} for today (UTC). Raise it with set_door_limits; it resets at midnight UTC.`,
     };
   }
   return null;
@@ -207,23 +232,36 @@ export async function checkDoor(
 
 type ToolHandler = (...args: unknown[]) => unknown;
 
-/** Wrap `server.tool` so every handler passes the door first. `actor` names the key for the per-minute cap. */
+/**
+ * Wrap `server.tool`, `server.prompt` and `server.resource` so every handler
+ * passes the door first. A refused tool call returns the refusal as a tool
+ * error; a refused prompt or resource read throws it (they have no error
+ * result). Prompts and resources count as reads. `actor` names the key.
+ */
 export function enforceDoorLimits(server: McpServer, actor: string): McpServer {
-  const target = server as unknown as { tool: ToolHandler };
-  const register = target.tool.bind(server) as ToolHandler;
-  target.tool = (...args: unknown[]) => {
-    const name = String(args[0]);
-    const last = args.length - 1;
-    const handler = args[last];
-    if (typeof handler === 'function') {
-      args[last] = async (...callArgs: unknown[]) => {
-        const { limits, flags } = await getDoorSettings();
-        const refusal = await checkDoor({ actor, tool: name, args: callArgs[0] }, limits, flags);
-        if (refusal) return { content: [{ type: 'text' as const, text: JSON.stringify(refusal) }], isError: true };
-        return (handler as ToolHandler)(...callArgs);
-      };
-    }
-    return register(...args);
+  const target = server as unknown as Record<'tool' | 'prompt' | 'resource', ToolHandler>;
+  const wrap = (method: 'tool' | 'prompt' | 'resource') => {
+    const register = target[method].bind(server) as ToolHandler;
+    target[method] = (...args: unknown[]) => {
+      const name = method === 'tool' ? String(args[0]) : `${method}:${String(args[0])}`;
+      const last = args.length - 1;
+      const handler = args[last];
+      if (typeof handler === 'function') {
+        args[last] = async (...callArgs: unknown[]) => {
+          const { limits, flags } = await getDoorSettings();
+          const refusal = await checkDoor({ actor, tool: name, args: method === 'tool' ? callArgs[0] : {} }, limits, flags);
+          if (refusal) {
+            if (method === 'tool') return { content: [{ type: 'text' as const, text: JSON.stringify(refusal) }], isError: true };
+            throw new Error(`${refusal.refused}: ${refusal.message}`);
+          }
+          return (handler as ToolHandler)(...callArgs);
+        };
+      }
+      return register(...args);
+    };
   };
+  wrap('tool');
+  wrap('prompt');
+  wrap('resource');
   return server;
 }

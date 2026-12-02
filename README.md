@@ -131,7 +131,7 @@ Copy [`.env.example`](.env.example) to a gitignored root `.env` for local work, 
 | `ANTHROPIC_API_KEY` | Yes | Anthropic API key for the app's AI sessions. |
 | `NEXT_PUBLIC_APP_URL` | Yes | Your deployment URL, for example `https://your-domain.example`. |
 | `QUIVER_SHARE_SECRET` | Yes | Signs session share links. Generate it yourself. |
-| `MCP_AUTH_SECRET` | Yes in production | Full-access bearer token for `/api/mcp`. Without it, that endpoint refuses every full-access request outside local development, because it exposes writes and deletes. |
+| `MCP_AUTH_SECRET` | Yes in production | Full-access bearer token for `/api/mcp`. Without it, that endpoint refuses every full-access request outside local development, because it exposes writes and deletes. Use at least 32 random characters (`openssl rand -base64 48`); a shorter one is logged as a warning. |
 | `MCP_READONLY_SECRET` | No | Second bearer token for `/api/mcp` that can only list and call read tools (`get_*`, `list_*`). Unset means no read-only token is accepted. Works with or without `MCP_AUTH_SECRET`. |
 | `CRON_SECRET` | Yes in production | Bearer token Vercel sends to `/api/cron/pattern-report`. Without it the job returns 200 and does nothing, so the monthly pattern report never runs. |
 

@@ -9,6 +9,7 @@
  * What it reads from: nothing.
  *
  * What it produces: `takeSlot(key, limit, windowSec)`, true when allowed;
+ *   `releaseSlot(key)`;
  *   `resetDoorCountersForTests()`, `doorCounterSizeForTests()`.
  *
  * Edge cases:
@@ -53,6 +54,18 @@ export async function takeSlot(key: string, limit: number, windowSec: number): P
   if (entry.count >= limit) return false;
   memory.set(key, { ...entry, count: entry.count + 1 });
   return true;
+}
+
+/** Whether the window for `key` already holds `limit` slots. Takes nothing. */
+export function isFull(key: string, limit: number): boolean {
+  const entry = memory.get(key);
+  return entry !== undefined && entry.resetAt > Date.now() && entry.count >= limit;
+}
+
+/** Give back a slot taken in the current window (a call refused by a later door). */
+export async function releaseSlot(key: string): Promise<void> {
+  const entry = memory.get(key);
+  if (entry && entry.count > 0) memory.set(key, { ...entry, count: entry.count - 1 });
 }
 
 export function resetDoorCountersForTests(): void {

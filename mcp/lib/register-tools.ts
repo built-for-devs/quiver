@@ -16,7 +16,8 @@
  *     skill tools, which list only the Quiver tools the caller can call.
  *   - `quiverToolNames` records names on a stub, so it never depends on the
  *     caller's role and never touches the database.
- *   - Every handler registered here passes the door limits first.
+ *   - Every tool, prompt and resource handler registered here passes the door
+ *     limits first.
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -71,8 +72,8 @@ export function quiverToolNames(): readonly string[] {
 }
 
 export function registerAllTools(server: McpServer, role: McpRole = 'full'): void {
-  // Every handler passes the MCP door limits first (lib/mcp/door-limits.ts);
-  // the per-minute cap counts per key.
+  // Every tool, prompt and resource handler passes the MCP door limits first
+  // (lib/mcp/door-limits.ts); the per-minute cap counts per key.
   enforceDoorLimits(server, `key:${role}`);
   for (const register of TOOL_MODULES) register(server);
   registerSkillTools(server, { toolNames: quiverToolNames, role });

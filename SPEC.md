@@ -585,16 +585,19 @@ Door limits:
 
 ### MCP door limits
 
-Every MCP tool call passes these caps before its handler runs; over one, the call is refused by name (`{ refused, limit, message }`):
+Every MCP tool call, prompt and resource read passes these caps before its handler runs; over one, the call is refused by name (`{ refused, limit, message }`). They are guardrails against a runaway or looping client, not a security boundary: the bearer keys are the access control.
 
 | Door | Default | Counts |
 |---|---|---|
-| `get_skill_per_day` | 300 | `get_skill` calls per UTC day |
+| `get_skill_per_day` | 300 | `get_skill` calls per key per UTC day |
+| `run_starts_per_day` | 1000 | `run_started` calls per UTC day |
 | `writes_per_day` | 2000 | write-tool calls per UTC day (not `get_*`, `list_*`, `get_skill`, `run_started`, `run_finished` or the door tools themselves) |
-| `calls_per_user_per_minute` | 60 | tool calls per key per minute (the full key, the read-only key and the stdio server each count separately) |
-| `max_argument_bytes` | 1,000,000 | bytes of one call's arguments; `save_content`, `update_content`, `save_research_entry`, `update_research_entry`, `apply_context_update` and `propose_context_update` have no cap of their own until the workspace sets one, which then applies to every tool |
+| `calls_per_user_per_minute` | 60 | tool calls, prompts and resource reads per key per minute (the full key, the read-only key and the stdio server each count separately) |
+| `max_argument_bytes` | 1,000,000 | bytes of one call's arguments; `save_content`, `update_content`, `save_research_entry`, `update_research_entry`, `apply_context_update` and `propose_context_update` take up to 4,500,000 until the workspace sets one value, which then applies to every tool (at most 4,500,000) |
 
-`get_door_limits` shows them; `set_door_limits` changes them (`reset: true` restores the defaults). They are stored under the `doorLimits` workspace setting. The counters are kept in each server process's memory, so each process (and each serverless instance) enforces its own caps.
+`get_door_limits` shows them; `set_door_limits` changes them (`reset: true` restores the defaults). They are stored under the `doorLimits` workspace setting. A call refused by one cap spends nothing on the others. The counters are kept in each server process's memory, so each process (and each serverless instance) enforces its own caps.
+
+`/api/mcp` also refuses a request body over 5,000,000 bytes before parsing it (413), answers a body that is not JSON with a JSON-RPC parse error, and answers a client with more than 30 failed authentications in a minute with 429 for the rest of that minute.
 
 ### `propose_context_update` vs `apply_context_update`
 

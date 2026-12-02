@@ -39,7 +39,7 @@ vi.mock('@/lib/utils', () => ({
 }));
 
 // Controllable transport mock so error-handling tests can make it throw
-const mockHandleRequest = vi.fn<[Request], Promise<Response>>().mockResolvedValue(
+const mockHandleRequest = vi.fn<[Request, unknown?], Promise<Response>>().mockResolvedValue(
   Response.json({ jsonrpc: '2.0', result: {}, id: 1 }),
 );
 
@@ -79,8 +79,8 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
 
 vi.mock('@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js', () => {
   class MockWebStandardStreamableHTTPServerTransport {
-    handleRequest(req: Request) {
-      return mockHandleRequest(req);
+    handleRequest(req: Request, options?: unknown) {
+      return options === undefined ? mockHandleRequest(req) : mockHandleRequest(req, options);
     }
   }
   return {
@@ -90,6 +90,8 @@ vi.mock('@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js', () => {
 });
 
 // ── Route handlers ────────────────────────────────────────────────────────────
+
+import { resetDoorCountersForTests } from '@/lib/mcp/door-counter';
 
 let GET: (req: Request) => Promise<Response>;
 let POST: (req: Request) => Promise<Response>;
@@ -103,6 +105,7 @@ beforeAll(async () => {
 });
 
 afterEach(() => {
+  resetDoorCountersForTests();
   mockHandleRequest.mockReset();
   mockHandleRequest.mockResolvedValue(
     Response.json({ jsonrpc: '2.0', result: {}, id: 1 }),
@@ -125,6 +128,7 @@ describe('authentication', () => {
     const res = await POST(new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer super-secret-123' },
+        body: '{}',
       }));
     expect(res.status).toBe(401);
     expect(mockHandleRequest).not.toHaveBeenCalled();
@@ -135,6 +139,7 @@ describe('authentication', () => {
     const res = await POST(new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer super-secret-123' },
+        body: '{}',
       }));
     const body = (await res.json()) as { hint?: string };
     expect(body.hint).toContain('not set on this deployment');
@@ -146,6 +151,7 @@ describe('authentication', () => {
       new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer super-secret-123' },
+        body: '{}',
       }),
     );
     expect(res.status).toBe(200);
@@ -165,6 +171,7 @@ describe('authentication', () => {
       new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer wrong-token' },
+        body: '{}',
       }),
     );
     expect(res.status).toBe(401);
@@ -177,6 +184,7 @@ describe('authentication', () => {
       new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Basic dXNlcjpwYXNz' },
+        body: '{}',
       }),
     );
     expect(res.status).toBe(401);
@@ -189,6 +197,7 @@ describe('authentication', () => {
       new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer super-secret-123' },
+        body: '{}',
       }),
     );
     expect(res.status).toBe(200);
@@ -239,7 +248,8 @@ describe('method routing', () => {
       },
     });
     await POST(req);
-    expect(mockHandleRequest).toHaveBeenCalledWith(req);
+    // The body is read once, capped, and handed to the transport parsed.
+    expect(mockHandleRequest).toHaveBeenCalledWith(req, { parsedBody: expect.objectContaining({ method: 'initialize', id: 1 }) });
   });
 
   it('routes DELETE requests to the transport', async () => {
@@ -264,6 +274,7 @@ describe('error handling', () => {
     const res = await POST(new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer super-secret-123' },
+        body: '{}',
       }));
     expect(res.status).toBe(500);
     const body = await res.json();
@@ -276,6 +287,7 @@ describe('error handling', () => {
     const res = await POST(new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer super-secret-123' },
+        body: '{}',
       }));
     // Body must be parseable JSON, not empty
     const text = await res.text();
@@ -288,6 +300,7 @@ describe('error handling', () => {
     const res = await POST(new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer super-secret-123' },
+        body: '{}',
       }));
     expect(res.status).toBe(500);
     const body = await res.json();
@@ -400,6 +413,7 @@ describe('read-only key', () => {
       new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' },
+        body: '{}',
       }),
     );
     expect(res.status).toBe(401);
@@ -451,6 +465,7 @@ describe('read-only key', () => {
       new Request('http://localhost/api/mcp', {
         method: 'POST',
         headers: { Authorization: 'bearer readonly-secret-456' },
+        body: '{}',
       }),
     );
     expect(res.status).toBe(401);
@@ -469,5 +484,62 @@ describe('read-only key', () => {
     const res = await POST(rpc('readonly-secret-456', LIST));
     expect(res.status).toBe(200);
     expect(lastRegisteredTools).not.toContain('save_artifact');
+  });
+});
+
+// ── Request hardening ─────────────────────────────────────────────────────────
+
+describe('request hardening', () => {
+  const auth = { Authorization: 'Bearer full-secret-123', 'Content-Type': 'application/json' };
+  beforeEach(() => {
+    process.env.MCP_AUTH_SECRET = 'full-secret-123';
+  });
+
+  it('refuses a body whose Content-Length is over the cap before reading it', async () => {
+    const res = await POST(new Request('http://localhost/api/mcp', { method: 'POST', headers: { ...auth, 'Content-Length': '6000000' }, body: '{}' }));
+    expect(res.status).toBe(413);
+    expect(mockHandleRequest).not.toHaveBeenCalled();
+  });
+
+  it('refuses a streamed body as soon as it passes the cap', async () => {
+    const chunk = new TextEncoder().encode('x'.repeat(1_000_000));
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent++ < 8) controller.enqueue(chunk);
+        else controller.close();
+      },
+    });
+    const res = await POST(new Request('http://localhost/api/mcp', { method: 'POST', headers: auth, body, duplex: 'half' } as RequestInit));
+    expect(res.status).toBe(413);
+    expect(sent).toBeLessThan(8);
+    expect(mockHandleRequest).not.toHaveBeenCalled();
+  });
+
+  it('answers a JSON-RPC parse error for a body that is not JSON', async () => {
+    const res = await POST(new Request('http://localhost/api/mcp', { method: 'POST', headers: auth, body: '{not json' }));
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: { code: number } }).error.code).toBe(-32700);
+    expect(mockHandleRequest).not.toHaveBeenCalled();
+  });
+
+  it('throttles repeated failed authentication from one client', async () => {
+    const wrong = () => POST(new Request('http://localhost/api/mcp', { method: 'POST', headers: { Authorization: 'Bearer nope', 'x-forwarded-for': '203.0.113.9' }, body: '{}' }));
+    const statuses: number[] = [];
+    for (let i = 0; i < 32; i++) statuses.push((await wrong()).status);
+    expect(statuses.slice(0, 30).every((s) => s === 401)).toBe(true);
+    expect(statuses[31]).toBe(429);
+    // The throttle holds even for the right token from that client, for the minute.
+    const right = await POST(new Request('http://localhost/api/mcp', { method: 'POST', headers: { ...auth, 'x-forwarded-for': '203.0.113.9' }, body: '{}' }));
+    expect(right.status).toBe(429);
+    // Another client is unaffected.
+    const other = await POST(new Request('http://localhost/api/mcp', { method: 'POST', headers: { ...auth, 'x-forwarded-for': '198.51.100.7' }, body: '{}' }));
+    expect(other.status).toBe(200);
+  });
+
+  it('warns once when a bearer secret is shorter than 32 characters', async () => {
+    const { shortSecretWarnings } = await import('@/lib/mcp/http-guard');
+    expect(shortSecretWarnings({ MCP_AUTH_SECRET: 'short', MCP_READONLY_SECRET: 'x'.repeat(40) })).toEqual(['MCP_AUTH_SECRET']);
+    expect(shortSecretWarnings({ MCP_AUTH_SECRET: 'x'.repeat(32) })).toEqual([]);
   });
 });
