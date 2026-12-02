@@ -161,8 +161,8 @@ describe('startRun', () => {
         select: { id: true },
       });
     }
-    // Nothing a runner holds is read, expired or answered for them.
-    expect(h.client.agentRun.updateMany).not.toHaveBeenCalled();
+    // Nothing a runner holds is read, expired or answered for them (only the abandoned sweep writes).
+    expect(h.client.agentRun.updateMany).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ error: 'lock expired' }) }));
     expect(h.raiseDecision).not.toHaveBeenCalled();
     expect(h.client.agentJob.upsert).toHaveBeenCalledWith(expect.objectContaining({ update: { lastRunId: 'run_new' } }));
   });
@@ -227,13 +227,40 @@ describe('abandoned and expired state', () => {
     expect(ABANDON_AFTER_MS).toBe(24 * 3600_000);
   });
 
-  it('abandons on read in list_runs too', async () => {
-    await listRuns({}, NOW);
+  it('list_runs never writes: a stale unlocked run reads as failed, abandoned', async () => {
+    const stale = { id: 'r_old', job: 'j', host: 'claude-app', status: 'running', error: null, finishedAt: null, startedAt: new Date(NOW.getTime() - ABANDON_AFTER_MS - 1000) };
+    const live = { id: 'r_new', job: 'j', host: 'claude-app', status: 'running', error: null, finishedAt: null, startedAt: past };
+    const runner = { ...stale, id: 'r_runner', host: 'runner' };
+    h.client.agentRun.findMany.mockResolvedValue([stale, live, runner]);
+    const runs = await listRuns({}, NOW);
+    expect(h.client.agentRun.updateMany).not.toHaveBeenCalled();
+    expect(runs.map((r) => [r.id, r.status, r.error])).toEqual([
+      ['r_old', 'failed', 'abandoned'],
+      ['r_new', 'running', null],
+      ['r_runner', 'running', null],
+    ]);
+  });
+
+  it('a status filter matches the derived status', async () => {
+    await listRuns({ status: 'running' }, NOW);
+    expect(h.client.agentRun.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ status: 'running', NOT: { host: { in: ['claude-app', 'scheduled'] }, startedAt: { lt: new Date(NOW.getTime() - ABANDON_AFTER_MS) } } }),
+    }));
+  });
+
+  it('list_jobs never writes either', async () => {
+    h.client.agentJob.findMany.mockResolvedValue([]);
+    await listJobs(NOW);
+    expect(h.client.agentRun.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('starting a run sweeps stale unlocked runs to abandoned', async () => {
+    await startRun({ host: 'claude-app', job: 'j', schedule: 'other', force: false, startedBy: 'mcp', now: NOW });
     expect(h.client.agentRun.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ error: 'abandoned' }) }));
   });
 
 
-  it('answers a late finisher of an abandoned run with ignored, not an error', async () => {
+  it('answers a late finisher of an abandoned run with ignored, not an error, sweeping first', async () => {
     h.client.agentRun.updateMany.mockResolvedValue({ count: 0 });
     h.client.agentRun.findFirst.mockResolvedValue({ status: 'failed', error: 'abandoned' });
     await expect(finishRun('r1', { status: 'done' })).resolves.toEqual({ ignored: true, reason: 'abandoned' });

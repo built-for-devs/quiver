@@ -553,7 +553,7 @@ Run state:
 - `claude-app` (the default, a person in a Claude client) and `scheduled` (a Claude scheduled task) runs are recorded and never locked or refused.
 - A `runner` run (the self-hosted Artemis runner) needs `timeout_sec` and holds the job's lock for that long plus five minutes. It is refused with `{ refused: true, reason }`: `paused` when the job is paused, `locked` while another runner run of the job holds an unexpired lock, and `already_ran_today` when a daily or weekly job already finished a runner run today (UTC). `force` overrides only `already_ran_today`.
 - A runner run still running past its lock is failed with `lock expired` at the next runner start, and Quiver raises an `answer` decision about it with the idempotency key `<run id>:lock-expired`.
-- A `claude-app` or `scheduled` run still running 24 hours after it started is failed as `abandoned` when runs are listed; a late `run_finished` for it is answered `ignored`.
+- A `claude-app` or `scheduled` run still running 24 hours after it started is abandoned: `list_runs` and `list_jobs` report it as `failed` with error `abandoned` without writing, and the next `run_started` or `run_finished` records it. A late `run_finished` for it is answered `ignored`.
 
 ### `propose_context_update` vs `apply_context_update`
 

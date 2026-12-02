@@ -30,8 +30,12 @@
  *     expiry is a RunStateError: the late finisher learns it was replaced. A
  *     run already failed `abandoned` returns `{ ignored: true }`.
  *   - A claude-app or scheduled run still `running` 24 hours after it started
- *     is failed `abandoned` (`abandonStaleRuns`) whenever runs are listed. A
- *     runner run is never abandoned this way; its lock expiry handles it.
+ *     is abandoned. Reads never write (`list_runs` and `list_jobs` are on the
+ *     read-only allowlist): they report such a run as `failed` with error
+ *     `abandoned` (`withDerivedStatus`), and a status filter matches that.
+ *     The rows are swept to that state by writes: every `startRun` and
+ *     `finishRun` calls `abandonStaleRuns` first. A runner run is never
+ *     abandoned this way; its lock expiry handles it.
  */
 
 import type { Prisma } from '@prisma/client';
@@ -94,6 +98,8 @@ export interface StartRunInput {
 
 export async function startRun(input: StartRunInput): Promise<StartRunResult> {
   const now = input.now ?? new Date();
+  // A write: sweep stale claude-app and scheduled runs to abandoned.
+  await abandonStaleRuns(now);
   if (!hostTakesLock(input.host)) return recordUnlockedRun({ ...input, now });
   const timeoutSec = input.timeoutSec;
   if (timeoutSec === undefined) throw new RunInputError('A runner run needs a timeout: its lock is the timeout plus five minutes.');
@@ -174,13 +180,34 @@ async function recordUnlockedRun(input: StartRunInput & { now: Date }): Promise<
   });
 }
 
-/** Fail claude-app and scheduled runs still running 24 hours after they started. Returns how many. */
+/** The rows a claude-app or scheduled run is abandoned at: still running 24 hours after it started. */
+function staleWhere(now: Date): Prisma.AgentRunWhereInput {
+  return { host: { in: [...UNLOCKED_HOSTS] }, startedAt: { lt: new Date(now.getTime() - ABANDON_AFTER_MS) } };
+}
+
+/** Fail claude-app and scheduled runs still running 24 hours after they started. Returns how many. Writes. */
 export async function abandonStaleRuns(now: Date = new Date()): Promise<number> {
   const result = await prisma.agentRun.updateMany({
-    where: { status: 'running', host: { in: [...UNLOCKED_HOSTS] }, startedAt: { lt: new Date(now.getTime() - ABANDON_AFTER_MS) } },
+    where: { status: 'running', ...staleWhere(now) },
     data: { status: 'failed', error: ABANDONED_ERROR, finishedAt: now },
   });
   return result.count;
+}
+
+/** A run as a read reports it: a stale unlocked run still marked running reads as failed, abandoned. */
+export function withDerivedStatus<T extends { status: string; host: string; startedAt: Date; error: string | null }>(run: T, now: Date = new Date()): T {
+  const stale =
+    run.status === 'running' &&
+    (UNLOCKED_HOSTS as readonly string[]).includes(run.host) &&
+    run.startedAt.getTime() < now.getTime() - ABANDON_AFTER_MS;
+  return stale ? { ...run, status: 'failed', error: ABANDONED_ERROR } : run;
+}
+
+/** The where clause for a status as a read reports it (see `withDerivedStatus`). */
+function statusWhere(status: string | undefined, now: Date): Prisma.AgentRunWhereInput {
+  if (status === 'running') return { status: 'running', NOT: staleWhere(now) };
+  if (status === 'failed') return { OR: [{ status: 'failed' }, { status: 'running', ...staleWhere(now) }] };
+  return status ? { status } : {};
 }
 
 /** A run by id, or null; the save tools check a `run_id` with it. */
@@ -200,6 +227,8 @@ export async function finishRun(
     logUrl?: string | null;
   }
 ) {
+  // A run past its 24 hours is abandoned before a late finish is recorded.
+  await abandonStaleRuns();
   const result = await prisma.agentRun.updateMany({
     where: { id, status: 'running' },
     data: {
@@ -235,20 +264,21 @@ export async function setJobPaused(job: string, paused: boolean, reason?: string
   });
 }
 
+/** Runs, newest first, with the derived status. Reads only. */
 export async function listRuns(filters: { job?: string; status?: string; limit?: number } = {}, now: Date = new Date()) {
-  await abandonStaleRuns(now);
-  return prisma.agentRun.findMany({
-    where: { ...(filters.job ? { job: filters.job } : {}), ...(filters.status ? { status: filters.status } : {}) },
+  const runs = await prisma.agentRun.findMany({
+    where: { ...(filters.job ? { job: filters.job } : {}), ...statusWhere(filters.status, now) },
     orderBy: { startedAt: 'desc' },
     take: Math.min(Math.max(filters.limit ?? 50, 1), 200),
   });
+  return runs.map((r) => withDerivedStatus(r, now));
 }
 
-/** Every job, with its paused state and its last run (and that run's finding). */
-export async function listJobs() {
+/** Every job, with its paused state and its last run (and that run's finding). Reads only. */
+export async function listJobs(now: Date = new Date()) {
   const jobs = await prisma.agentJob.findMany({ orderBy: { job: 'asc' } });
   const ids = jobs.map((j) => j.lastRunId).filter((id): id is string => Boolean(id));
   const runs = ids.length > 0 ? await prisma.agentRun.findMany({ where: { id: { in: ids } } }) : [];
-  const byId = new Map(runs.map((r) => [r.id, r]));
+  const byId = new Map(runs.map((r) => [r.id, withDerivedStatus(r, now)]));
   return jobs.map((j) => ({ ...j, lastRun: j.lastRunId ? byId.get(j.lastRunId) ?? null : null }));
 }
