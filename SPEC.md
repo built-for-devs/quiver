@@ -504,6 +504,15 @@ Sessions:
 Workspace:
 - `get_dashboard_summary`
 
+Rubrics:
+- `get_rubric`
+
+### Rubrics and artifact scores
+
+- A rubric is an artifact of type `rubric` whose content is JSON: `output_type`, optional `audience`, `dimensions` (each with what a 0, 2, 4 and 5 look like), `sure_yes`, `sure_no`, `high`, `low` and `shape_prompt`. Every artifact write (MCP and REST) refuses a rubric body that does not parse and stores a valid one normalized (`lib/artifacts/rubric.ts`).
+- `get_rubric(output_type, audience?)` returns the rubric for an output type: the one for that audience first, then one for every audience, then any other for that output type.
+- `update_artifact` takes `score: { value, max, rubric_output_type, reason?, sure_no_hits? }` and stores it on `Artifact.score` with `scoredAt` and `scoredBy` (`lib/artifacts/score.ts`). A score on its own is stored on the artifact in place. With new content it goes on the new version, and new content without a score starts the new version unscored.
+
 ### `propose_context_update` vs `apply_context_update`
 
 - `propose_context_update`: creates a pending proposal record in `performance_logs`; does not modify active context.

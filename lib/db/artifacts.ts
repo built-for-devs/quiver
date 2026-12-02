@@ -140,7 +140,16 @@ export async function getArtifacts(filters?: {
 
 export async function updateArtifact(
   id: string,
-  data: { title?: string; status?: string; tags?: string[]; content?: string; type?: string; campaignId?: string }
+  data: {
+    title?: string;
+    status?: string;
+    tags?: string[];
+    content?: string;
+    type?: string;
+    campaignId?: string;
+    /** The rubric score (lib/artifacts/score.ts StoredArtifactScore). */
+    score?: Prisma.InputJsonValue;
+  }
 ) {
   return prisma.artifact.update({
     where: { id },
@@ -234,6 +243,8 @@ export async function createArtifactVersion(
     content: string;
     createdBy: string;
     tags?: string[];
+    /** The new version's rubric score; a new version starts unscored without one. */
+    score?: Prisma.InputJsonValue;
   }
 ) {
   const parent = await prisma.artifact.findUnique({ where: { id: parentId } });
@@ -253,6 +264,7 @@ export async function createArtifactVersion(
       parentArtifactId: parentId,
       tags: data.tags ?? parent.tags,
       createdBy: data.createdBy,
+      ...(data.score !== undefined ? { score: data.score } : {}),
     },
   });
 }

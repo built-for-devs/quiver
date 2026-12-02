@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
-import { getArtifactVersions, createArtifactVersion } from '@/lib/db/artifacts';
+import { getArtifact, getArtifactVersions, createArtifactVersion } from '@/lib/db/artifacts';
+import { checkArtifactContent } from '@/lib/artifacts/rubric';
 import { parseJsonBody, safeErrorMessage } from '@/lib/utils';
 
 export async function GET(
@@ -41,9 +42,19 @@ export async function POST(
   }
 
   try {
+    const parent = await getArtifact(params.id);
+    if (!parent) {
+      return NextResponse.json({ error: 'Artifact not found' }, { status: 404 });
+    }
+    // A new version of a rubric must still be a valid rubric (lib/artifacts/rubric.ts).
+    const checked = checkArtifactContent(parent.type, content as string);
+    if (!checked.ok) {
+      return NextResponse.json({ error: checked.message }, { status: 400 });
+    }
+
     const version = await createArtifactVersion(params.id, {
       title: title as string,
-      content: content as string,
+      content: checked.content,
       createdBy: auth.id,
     });
 

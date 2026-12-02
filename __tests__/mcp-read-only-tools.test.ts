@@ -34,25 +34,11 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { READ_ONLY_TOOLS } from '@/mcp/lib/read-only-tools';
-import { registerContextTools } from '@/mcp/tools/context';
-import { registerCampaignTools } from '@/mcp/tools/campaigns';
-import { registerArtifactTools } from '@/mcp/tools/artifacts';
-import { registerSessionTools } from '@/mcp/tools/sessions';
-import { registerPerformanceTools } from '@/mcp/tools/performance';
-import { registerWorkspaceTools } from '@/mcp/tools/workspace';
-import { registerResearchTools } from '@/mcp/tools/research';
-import { registerContentTools } from '@/mcp/tools/content';
+import { registerAllTools } from '@/mcp/lib/register-tools';
 
 describe('READ_ONLY_TOOLS', () => {
   const server = new McpServer({ name: 'test', version: '0' });
-  registerContextTools(server);
-  registerCampaignTools(server);
-  registerArtifactTools(server);
-  registerSessionTools(server);
-  registerPerformanceTools(server);
-  registerWorkspaceTools(server);
-  registerResearchTools(server);
-  registerContentTools(server);
+  registerAllTools(server);
 
   it('contains only get_* and list_* names', () => {
     for (const name of READ_ONLY_TOOLS) {

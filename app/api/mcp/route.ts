@@ -35,14 +35,7 @@ import { safeErrorMessage } from '@/lib/utils';
 // Tool registration functions live in mcp/tools/ (excluded from root tsconfig
 // to keep the stdio build separate), but tsc resolves explicit imports even
 // across the exclude boundary, and Next.js webpack follows the same path.
-import { registerContextTools } from '@/mcp/tools/context';
-import { registerCampaignTools } from '@/mcp/tools/campaigns';
-import { registerArtifactTools } from '@/mcp/tools/artifacts';
-import { registerSessionTools } from '@/mcp/tools/sessions';
-import { registerPerformanceTools } from '@/mcp/tools/performance';
-import { registerWorkspaceTools } from '@/mcp/tools/workspace';
-import { registerResearchTools } from '@/mcp/tools/research';
-import { registerContentTools } from '@/mcp/tools/content';
+import { registerAllTools } from '@/mcp/lib/register-tools';
 import { READ_ONLY_TOOLS, restrictToolRegistration } from '@/mcp/lib/read-only-tools';
 import { timingSafeEqual } from 'node:crypto';
 
@@ -63,14 +56,7 @@ function createMcpServer(role: McpRole): McpServer {
   const server = new McpServer({ name: 'quiver', version: '1.0.0' });
   if (role === 'readonly') restrictToolRegistration(server, READ_ONLY_TOOLS);
 
-  registerContextTools(server);
-  registerCampaignTools(server);
-  registerArtifactTools(server);
-  registerSessionTools(server);
-  registerPerformanceTools(server);
-  registerWorkspaceTools(server);
-  registerResearchTools(server);
-  registerContentTools(server);
+  registerAllTools(server);
 
   return server;
 }

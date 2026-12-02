@@ -36,8 +36,8 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
   return { McpServer: MockMcpServer };
 });
 
-// Expected complete list of MCP tools — kept in sync with the eight tool
-// module files in mcp/tools/. When you add or remove a tool, update here.
+// Expected complete list of MCP tools, kept in sync with the tool modules
+// that mcp/lib/register-tools.ts registers. When you add or remove a tool, update here.
 const EXPECTED_TOOLS = [
   // Context tools (5)
   'get_context',
@@ -93,32 +93,20 @@ const EXPECTED_TOOLS = [
   'get_content_calendar',
   'archive_content',
   'delete_content',
+  // Rubric tools (1)
+  'get_rubric',
 ] as const;
 
 describe('MCP tool registration', () => {
   beforeAll(async () => {
     registeredTools.length = 0;
 
-    const { registerContextTools } = await import('@/mcp/tools/context');
-    const { registerCampaignTools } = await import('@/mcp/tools/campaigns');
-    const { registerArtifactTools } = await import('@/mcp/tools/artifacts');
-    const { registerSessionTools } = await import('@/mcp/tools/sessions');
-    const { registerPerformanceTools } = await import('@/mcp/tools/performance');
-    const { registerWorkspaceTools } = await import('@/mcp/tools/workspace');
-    const { registerResearchTools } = await import('@/mcp/tools/research');
-    const { registerContentTools } = await import('@/mcp/tools/content');
+    const { registerAllTools } = await import('@/mcp/lib/register-tools');
 
     const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js');
     const server = new McpServer({ name: 'test', version: '0.0.0' });
 
-    registerContextTools(server);
-    registerCampaignTools(server);
-    registerArtifactTools(server);
-    registerSessionTools(server);
-    registerPerformanceTools(server);
-    registerWorkspaceTools(server);
-    registerResearchTools(server);
-    registerContentTools(server);
+    registerAllTools(server);
   });
 
   it('registers the expected number of tools', () => {

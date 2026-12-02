@@ -15,14 +15,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 
-import { registerContextTools } from './tools/context.js';
-import { registerCampaignTools } from './tools/campaigns.js';
-import { registerArtifactTools } from './tools/artifacts.js';
-import { registerSessionTools } from './tools/sessions.js';
-import { registerPerformanceTools } from './tools/performance.js';
-import { registerWorkspaceTools } from './tools/workspace.js';
-import { registerResearchTools } from './tools/research.js';
-import { registerContentTools } from './tools/content.js';
+import { registerAllTools } from './lib/register-tools.js';
 
 const server = new McpServer({
   name: 'quiver',
@@ -30,14 +23,7 @@ const server = new McpServer({
 });
 
 // Register all tool groups
-registerContextTools(server);
-registerCampaignTools(server);
-registerArtifactTools(server);
-registerSessionTools(server);
-registerPerformanceTools(server);
-registerWorkspaceTools(server);
-registerResearchTools(server);
-registerContentTools(server);
+registerAllTools(server);
 
 // Start stdio transport
 const transport = new StdioServerTransport();

@@ -74,6 +74,7 @@ const ARTIFACT_TYPE_LABELS: Record<ArtifactType, string> = {
   ab_test: 'A/B Test',
   landing_page: 'Landing Page',
   one_pager: 'One Pager',
+  rubric: 'Rubric',
   other: 'Other',
 };
 
