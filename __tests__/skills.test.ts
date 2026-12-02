@@ -6,19 +6,65 @@
  * needed for file I/O — we validate against the actual skill content.
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { loadSkills, loadSkillsForMode, getSkillNamesForMode } from '@/lib/ai/skills';
+import { getEnabledInstalledSkillRows } from '@/lib/db/installed-skills';
 import type { SessionMode, ArtifactType } from '@/types';
 
 // Mock the DB layer — skills.test.ts exercises filesystem loading via real
 // SKILL.md files; DB-installed skills are tested separately in installed-skills.test.ts.
 vi.mock('@/lib/db/installed-skills', () => ({
   getInstalledSkillByName: vi.fn().mockResolvedValue(null),
+  getEnabledInstalledSkillRows: vi.fn().mockResolvedValue([]),
+  matchInstalledSkill: (rows: { name: string }[], name: string) => rows.find((r) => r.name.toLowerCase() === name.toLowerCase()) ?? null,
 }));
 
 // ---------------------------------------------------------------------------
 // loadSkills — loads specific skills by name
 // ---------------------------------------------------------------------------
+
+describe('loadSkills: a shipped skill wins over an installed one with its name', () => {
+  const installedRow = (name: string) => ({ id: 'i1', name, skillContent: `---\nname: ${name}\n---\n# INSTALLED ${name}`, isEnabled: true });
+  beforeEach(() => {
+    vi.mocked(getEnabledInstalledSkillRows).mockReset();
+    vi.mocked(getEnabledInstalledSkillRows).mockResolvedValue(
+      ['copywriting', 'analytics-ga4', 'acme-launch-kit'].map(installedRow) as never
+    );
+  });
+  afterEach(() => {
+    vi.mocked(getEnabledInstalledSkillRows).mockReset();
+    vi.mocked(getEnabledInstalledSkillRows).mockResolvedValue([]);
+  });
+
+  it('loads the shipped skill, not the installed one, and never looks the installed one up', async () => {
+    const result = await loadSkills(['copywriting']);
+    expect(result).not.toContain('# INSTALLED');
+    expect(result).toContain(readFileSync(join(process.cwd(), 'skills/copywriting/SKILL.md'), 'utf8').slice(0, 200));
+    // Every name is shipped: the installed rows are not even read.
+    expect(getEnabledInstalledSkillRows).not.toHaveBeenCalled();
+  });
+
+  it('matches the shipped name in any case, as the installed lookup does', async () => {
+    const result = await loadSkills(['CopyWriting']);
+    expect(result).not.toContain('# INSTALLED');
+    expect(result).toContain('## Skill: CopyWriting');
+  });
+
+  it('a shipped adapter name wins too, as on the MCP', async () => {
+    const result = await loadSkills(['analytics-ga4']);
+    expect(result).not.toContain('# INSTALLED');
+    expect(result).toContain(readFileSync(join(process.cwd(), 'skills/_adapters/analytics-ga4/SKILL.md'), 'utf8').slice(0, 200));
+  });
+
+  it('still loads an installed skill whose name nothing shipped has, reading the rows once for every name', async () => {
+    const result = await loadSkills(['acme-launch-kit', 'ACME-LAUNCH-KIT', 'copywriting']);
+    expect(getEnabledInstalledSkillRows).toHaveBeenCalledTimes(1);
+    expect(result).toContain('## Skill: acme-launch-kit');
+    expect(result).toContain('# INSTALLED acme-launch-kit');
+  });
+});
 
 describe('loadSkills', () => {
   it('loads a single skill and wraps it with a section header', async () => {

@@ -5,9 +5,9 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { CATALOG_ROUTES, routeProblems } from '../scripts/check-skills-traced.mjs';
 
 let dir: string;
@@ -43,6 +43,22 @@ describe('check-skills-traced', () => {
     expect(pkg.scripts.build).toMatch(/next build && node scripts\/check-skills-traced\.mjs/);
     const config = readFileSync(join(process.cwd(), 'next.config.mjs'), 'utf8');
     for (const r of CATALOG_ROUTES) expect(config).toContain(`'/${r}'`);
+  });
+
+  it('lists every route that reads the catalog itself', () => {
+    const routes: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (name === 'route.ts' && /lib\/skills\/catalog'/.test(readFileSync(path, 'utf8'))) {
+          routes.push(relative(join(process.cwd(), 'app'), dirname(path)).split(sep).join('/'));
+        }
+      }
+    };
+    walk(join(process.cwd(), 'app'));
+    expect(routes.length).toBeGreaterThan(0);
+    for (const route of routes) expect(CATALOG_ROUTES, route).toContain(route);
   });
 
   it('keeps the catalog root a literal process.cwd() path', () => {

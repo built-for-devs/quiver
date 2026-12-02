@@ -8,6 +8,9 @@ const nextConfig = {
     outputFileTracingIncludes: {
       '/api/mcp': ['./skills/**/*'],
       '/api/skills': ['./skills/**/*'],
+      '/api/skills/[id]': ['./skills/**/*'],
+      '/api/skills/[id]/toggle': ['./skills/**/*'],
+      '/api/skills/install': ['./skills/**/*'],
       '/api/settings/skills': ['./skills/**/*'],
       '/api/sessions/stream': ['./skills/**/*'],
       '/api/sessions/skills': ['./skills/**/*'],

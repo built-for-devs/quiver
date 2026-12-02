@@ -92,6 +92,22 @@ describe('GET /api/skills', () => {
     expect(getInstalledSkills).toHaveBeenCalled();
   });
 
+  it('flags an installed skill whose name a shipped skill or adapter has as shadowed', async () => {
+    mockedRequireRole.mockResolvedValue({ id: 'u1', email: 'a@b.c', role: 'viewer' });
+    vi.mocked(getInstalledSkills).mockResolvedValue([
+      { id: 's1', name: 'copywriting' },
+      { id: 's2', name: 'Analytics-GA4' },
+      { id: 's3', name: 'acme-kit' },
+    ] as never);
+    const body = await (await listGET(new Request('http://localhost/api/skills'))).json();
+    expect(body.skills.map((s: { name: string; shadowed: boolean }) => [s.name, s.shadowed])).toEqual([
+      ['copywriting', true],
+      ['Analytics-GA4', true],
+      ['acme-kit', false],
+    ]);
+  });
+
+
   it('filters to enabled when ?enabled=true', async () => {
     mockedRequireRole.mockResolvedValue({ id: 'u1', email: 'a@b.c', role: 'viewer' });
     vi.mocked(getEnabledInstalledSkills).mockResolvedValue([]);
@@ -148,6 +164,7 @@ describe('POST /api/skills/install', () => {
       skillContent: '# body',
       references: [],
       githubRef: 'main',
+      githubSha: 'f'.repeat(40),
     });
     vi.mocked(createInstalledSkill).mockResolvedValue({ id: 'new', name: 'foo' } as never);
     const res = await installPOST(
@@ -160,10 +177,33 @@ describe('POST /api/skills/install', () => {
       expect.objectContaining({
         githubRepo: 'a/b',
         githubRef: 'main',
+        githubSha: 'f'.repeat(40),
         name: 'foo',
         installedBy: 'admin-1',
       })
     );
+  });
+
+  it('refuses to install a skill named conventions or starting with an underscore', async () => {
+    for (const name of ['conventions', 'Conventions', '_template']) {
+      mockedFetch.mockResolvedValue({ name, description: 'd', skillContent: '# x', references: [], githubRef: 'main', githubSha: 'f'.repeat(40) } as never);
+      const res = await installPOST(makeJsonRequest('http://localhost/api/skills/install', { githubRepo: 'acme/x' }));
+      expect(res.status, name).toBe(409);
+      expect((await res.json()).error).toMatch(/reserved/);
+    }
+    expect(createInstalledSkill).not.toHaveBeenCalled();
+  });
+
+  it('refuses to install a skill whose name a shipped skill or adapter has, before writing', async () => {
+    for (const name of ['copywriting', 'analytics-ga4']) {
+      mockedFetch.mockResolvedValue({ name, description: 'd', skillContent: '# x', references: [], githubRef: 'main' } as never);
+      const res = await installPOST(makeJsonRequest('http://localhost/api/skills/install', { githubRepo: 'acme/x' }));
+      expect(res.status).toBe(409);
+      const body = await res.json();
+      expect(body.error).toMatch(new RegExp(`"${name}" is the name of a built-in skill`));
+      expect(body.error).toMatch(/name: in its SKILL\.md/);
+    }
+    expect(createInstalledSkill).not.toHaveBeenCalled();
   });
 
   it('returns 409 when concurrent install hits the unique constraint', async () => {
@@ -211,6 +251,7 @@ describe('PATCH /api/skills/[id]', () => {
   it('re-fetches and updates on success', async () => {
     mockedPrismaSkill.findUnique.mockResolvedValue({
       id: 'abc',
+      name: 'foo',
       githubRepo: 'a/b',
       githubRef: 'main',
     });
@@ -231,12 +272,40 @@ describe('PATCH /api/skills/[id]', () => {
     expect(mockedUpdate).toHaveBeenCalledWith(
       'abc',
       expect.objectContaining({
-        name: 'foo',
         description: 'desc',
         skillContent: '# new body',
         fetchError: null,
       })
     );
+  });
+
+  it('stores the new commit sha on refresh and reports the old and new sha', async () => {
+    mockedPrismaSkill.findUnique.mockResolvedValue({ id: 'abc', name: 'kit', githubRepo: 'a/b', githubRef: 'main', githubSha: 'a'.repeat(40) });
+    mockedFetch.mockResolvedValue({ name: 'kit', description: 'd', skillContent: '# b', references: [], githubRef: 'main', githubSha: 'b'.repeat(40) });
+    mockedUpdate.mockResolvedValue({ id: 'abc', name: 'kit', githubSha: 'b'.repeat(40) } as never);
+    const res = await updatePATCH(new Request('http://localhost/api/skills/abc', { method: 'PATCH' }), { params: { id: 'abc' } });
+    const body = await res.json();
+    expect(mockedUpdate.mock.calls[0][1]).toMatchObject({ githubSha: 'b'.repeat(40) });
+    expect(body).toMatchObject({ previous_sha: 'a'.repeat(40), sha: 'b'.repeat(40), changed: true });
+  });
+
+  it('flags a stored skill whose name a shipped skill has when it is refreshed', async () => {
+    mockedPrismaSkill.findUnique.mockResolvedValue({ id: 'abc', name: 'copywriting', githubRepo: 'a/b', githubRef: 'main' });
+    mockedFetch.mockResolvedValue({ name: 'copywriting', description: 'd', skillContent: '# b', references: [], githubRef: 'main' });
+    mockedUpdate.mockResolvedValue({ id: 'abc', name: 'copywriting' } as never);
+    const res = await updatePATCH(new Request('http://localhost/api/skills/abc', { method: 'PATCH' }), { params: { id: 'abc' } });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.skill).toMatchObject({ id: 'abc', shadowed: true });
+    expect(body.warning).toMatch(/"copywriting" is the name of a built-in skill.*the built-in one loads/);
+  });
+
+  it('keeps the stored name on refresh, whatever case the fetched one has', async () => {
+    mockedPrismaSkill.findUnique.mockResolvedValue({ id: 'abc', name: 'Launch-Kit', githubRepo: 'a/b', githubRef: 'main' });
+    mockedFetch.mockResolvedValue({ name: 'launch-kit', description: 'd', skillContent: '# b', references: [], githubRef: 'main' });
+    mockedUpdate.mockResolvedValue({ id: 'abc' } as never);
+    await updatePATCH(new Request('http://localhost/api/skills/abc', { method: 'PATCH' }), { params: { id: 'abc' } });
+    expect(mockedUpdate.mock.calls[0][1]).not.toHaveProperty('name');
   });
 
   it('records fetchError and returns 422 when refresh fails', async () => {
@@ -326,8 +395,8 @@ describe('POST /api/skills/[id]/toggle', () => {
   });
 
   it('flips isEnabled', async () => {
-    mockedPrismaSkill.findUnique.mockResolvedValue({ id: 'abc', isEnabled: true });
-    mockedUpdate.mockResolvedValue({ id: 'abc', isEnabled: false } as never);
+    mockedPrismaSkill.findUnique.mockResolvedValue({ id: 'abc', name: 'foo', isEnabled: true });
+    mockedUpdate.mockResolvedValue({ id: 'abc', name: 'foo', isEnabled: false } as never);
 
     const res = await togglePOST(
       new Request('http://localhost/api/skills/abc/toggle', { method: 'POST' }),
@@ -335,6 +404,13 @@ describe('POST /api/skills/[id]/toggle', () => {
     );
     expect(res.status).toBe(200);
     expect(mockedUpdate).toHaveBeenCalledWith('abc', { isEnabled: false });
+  });
+
+  it('returns the shadowed flag with the toggled skill', async () => {
+    mockedPrismaSkill.findUnique.mockResolvedValue({ id: 'abc', name: 'copywriting', isEnabled: false });
+    mockedUpdate.mockResolvedValue({ id: 'abc', name: 'copywriting', isEnabled: true } as never);
+    const res = await togglePOST(new Request('http://localhost/api/skills/abc/toggle', { method: 'POST' }), { params: { id: 'abc' } });
+    expect((await res.json()).skill).toMatchObject({ isEnabled: true, shadowed: true });
   });
 
   it('returns 404 when skill not found', async () => {

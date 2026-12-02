@@ -25,6 +25,7 @@ import { missingSections, templateForOutputType } from '@/lib/skills/shape';
 import { routeScore, scoreDecisionKey, scoreDecisionKeyPrefix, type ScoreRoute } from '@/lib/skills/score-routing';
 import { SUPERSEDED_BY_RESCORE_NOTE, supersedePendingDecisionsLocked } from '@/lib/db/decisions';
 import { getRun } from '@/lib/db/agent-runs';
+import type { InstalledSkillRow } from '@/lib/skills/installed';
 import type { RunLookup } from './run-id.js';
 
 /** Who MCP writes are recorded as. */
@@ -63,13 +64,13 @@ export async function planSkillSave(input: {
   audience?: string;
   score?: z.infer<typeof saveScoreSchema>;
   scoreNotes?: string;
+  /** The workspace's enabled installed skills, read at most once per call. */
+  installedRows?: () => Promise<readonly InstalledSkillRow[]>;
 }): Promise<{ refusal: string } | { plan: SkillSavePlan }> {
-  const deliverable = await resolveSaveDeliverable({
-    outputType: input.outputType,
-    runSkill: input.run?.skill,
-    skillUsed: input.skillUsed,
-    content: input.content,
-  });
+  const deliverable = await resolveSaveDeliverable(
+    { outputType: input.outputType, runSkill: input.run?.skill, skillUsed: input.skillUsed, content: input.content },
+    input.installedRows
+  );
   if (input.type === RUBRIC_ARTIFACT_TYPE) return { plan: { deliverable, route: null, lines: null } };
   const refusal = shapeRefusal(deliverable, input.content, input.run !== null);
   if (refusal) return { refusal: JSON.stringify(refusal) };

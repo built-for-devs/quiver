@@ -80,12 +80,14 @@ describe('installed-skills CRUD', () => {
     expect(result).toBeNull();
   });
 
-  it('getInstalledSkillByName looks up by name (enabled-only)', async () => {
-    mockSkill.findFirst.mockResolvedValue(null);
-    await getInstalledSkillByName('copywriting');
-    expect(mockSkill.findFirst).toHaveBeenCalledWith({
-      where: { name: 'copywriting', isEnabled: true },
-    });
+  it('getInstalledSkillByName reads enabled names only and matches any case literally', async () => {
+    mockSkill.findMany.mockResolvedValue([{ id: 'i1', name: 'CopyWriting', skillContent: '# Body' }]);
+    expect(await getInstalledSkillByName('copywriting')).toEqual({ id: 'i1', name: 'CopyWriting', skillContent: '# Body' });
+    // One query for the whole row: no second fetch by id, no pattern match.
+    expect(mockSkill.findMany).toHaveBeenCalledTimes(1);
+    expect(mockSkill.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { isEnabled: true } }));
+    expect(mockSkill.findUnique).not.toHaveBeenCalled();
+    expect(mockSkill.findFirst).not.toHaveBeenCalled();
   });
 
   it('createInstalledSkill forwards data to prisma', async () => {

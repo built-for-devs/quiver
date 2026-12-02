@@ -20,6 +20,8 @@ const h = vi.hoisted(() => ({
   getRun: vi.fn(),
   raiseDecision: vi.fn(),
   supersedePendingDecisionsLocked: vi.fn(async () => 0),
+  installed: [] as { id: string; name: string; description: string; skillContent: string; references: unknown; isEnabled: boolean }[],
+  reads: [] as string[],
 }));
 
 vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
@@ -46,6 +48,10 @@ vi.mock('@/lib/db/decisions', async (importOriginal) => ({
   supersedePendingDecisionsLocked: (...a: unknown[]) => h.supersedePendingDecisionsLocked(...a),
 }));
 vi.mock('@/lib/decisions/service', () => ({ raiseDecision: (...a: unknown[]) => h.raiseDecision(...a) }));
+vi.mock('@/lib/db/installed-skills', () => ({
+  getEnabledInstalledSkillRows: async () => h.reads.push('rows') && h.installed.filter((r) => r.isEnabled),
+  getEnabledInstalledSkillBodies: async () => h.reads.push('bodies') && h.installed.filter((r) => r.isEnabled).map(({ name, description, skillContent }) => ({ name, description, skillContent })),
+}));
 vi.mock('../mcp/lib/resolvers.js', () => ({ resolveCampaignId: vi.fn(async () => 'campaign-1') }));
 vi.mock('@/lib/db/context', () => ({ getActiveContext: vi.fn(async () => null) }));
 vi.mock('@/lib/db/artifacts', () => ({
@@ -87,6 +93,28 @@ const memoExample = readFileSync(join(process.cwd(), 'skills/positioning-memo/re
 const assetAuditExample = readFileSync(join(process.cwd(), 'skills/competitors/references/example-spoolhouse.md'), 'utf8');
 const comparisonExample = readFileSync(join(process.cwd(), 'skills/competitors/references/example-quillbase.md'), 'utf8');
 
+const BRIEF_SKILL = [
+  '---',
+  'name: brief-writer',
+  'description: Writes launch briefs.',
+  'metadata:',
+  '  artemis-output-type: "launch-brief"',
+  '  artemis-reads: "positioning"',
+  '  artemis-writes: "artifact"',
+  '  artemis-public: "false"',
+  '---',
+  '# Brief writer',
+].join('\n');
+const BRIEF_RUBRIC = '---\noutput_type: launch-brief\nhigh: 80\nlow: 50\n---\n# Launch brief rubric\n';
+const briefRow = (over: Partial<(typeof h.installed)[number]> = {}) => ({
+  id: 'i1',
+  name: 'brief-writer',
+  description: 'Writes launch briefs.',
+  skillContent: BRIEF_SKILL,
+  references: [{ path: 'references/launch-brief-rubric.md', content: BRIEF_RUBRIC }],
+  isEnabled: true,
+  ...over,
+});
 const workspaceRubricArtifact = (outputType: string, high: number, low: number) => ({
   id: 'r1',
   title: 'Rubric',
@@ -102,6 +130,8 @@ const workspaceRubricArtifact = (outputType: string, high: number, low: number) 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.installed = [];
+  h.reads = [];
   h.getArtifacts.mockResolvedValue([]);
   h.getRun.mockResolvedValue({ id: 'run_1', job: 'positioning-memo', skill: 'positioning-memo', status: 'running', host: 'claude-app' });
   h.createArtifact.mockImplementation(async (d: { status?: string }) => ({ id: 'art_1', status: d.status ?? 'draft', ...d }));
@@ -523,6 +553,19 @@ describe('an explicit output_type', () => {
 
 });
 describe('output types the workspace knows', () => {
+  it('accepts an installed skill\'s output type and one the workspace has a rubric for', async () => {
+    h.installed = [briefRow()];
+    const map = tools(registerArtifactTools);
+    expect((await call(map, 'save_artifact', { title: 'Brief', type: 'other', content: 'x', output_type: 'launch-brief' })).isError).toBe(false);
+    h.getArtifacts.mockResolvedValue([workspaceRubricArtifact('field-notes', 8, 5)]);
+    expect((await call(map, 'save_artifact', { title: 'Notes', type: 'other', content: 'x', output_type: 'field-notes' })).isError).toBe(false);
+    // "none" is the catalog's own value for a skill with no deliverable.
+    expect((await call(map, 'save_artifact', { title: 'Note', type: 'other', content: 'x', output_type: 'none' })).isError).toBe(false);
+    // A disabled installed skill declares nothing.
+    h.installed = [briefRow({ isEnabled: false })];
+    expect((await call(map, 'save_artifact', { title: 'Brief', type: 'other', content: 'x', output_type: 'launch-brief' })).isError).toBe(true);
+  });
+
   it('accepts one the workspace has a rubric for, and "none"', async () => {
     const map = tools(registerArtifactTools);
     h.getArtifacts.mockResolvedValue([workspaceRubricArtifact('field-notes', 8, 5)]);
@@ -573,6 +616,15 @@ describe('output_type "none" and rubric artifacts', () => {
   });
 });
 
+describe('installed skills are read once per call', () => {
+  it('save_artifact reads the installed skills at most once per call', async () => {
+    h.installed = [briefRow()];
+    h.getRun.mockResolvedValue({ id: 'run_b', job: 'brief-writer', skill: 'brief-writer', status: 'running', host: 'claude-app' });
+    await call(tools(registerArtifactTools), 'save_artifact', { title: 'Brief', type: 'other', content: 'x', run_id: 'run_b', output_type: 'launch-brief', score: { value: 60, max: 100 } });
+    expect(h.reads).toHaveLength(1);
+  });
+});
+
 describe('score.rubric_output_type on update_artifact', () => {
   const note = { id: 'art_5', type: 'other', title: 'Note', status: 'draft', content: 'x', skillUsed: null, runId: null, score: null };
   const scoreOf = (rubric_output_type: string) => ({ value: 7, max: 10, rubric_output_type });
@@ -598,6 +650,81 @@ describe('score.rubric_output_type on update_artifact', () => {
   it('exempts a rubric artifact, as for output_type', async () => {
     h.getArtifact.mockResolvedValue({ ...note, type: 'rubric' });
     expect((await call(tools(registerArtifactTools), 'update_artifact', { artifact_id: 'art_5', score: scoreOf('field-notes') })).isError).toBe(false);
+  });
+  it('reads the installed skills once for both checks', async () => {
+    h.installed = [briefRow()];
+    h.getArtifact.mockResolvedValue(note);
+    // output_type is known only through the installed skill; the score's type is checked after it.
+    const res = await call(tools(registerArtifactTools), 'update_artifact', { artifact_id: 'art_5', output_type: 'launch-brief', score: scoreOf('launch-briefz') });
+    expect(JSON.parse(res.text)).toMatchObject({ error: 'unknown_output_type', output_type: 'launch-briefz' });
+    expect(h.reads).toHaveLength(1);
+  });
+});
+
+describe('score lines for an installed skill', () => {
+  const briefRun = { id: 'run_b', job: 'brief-writer', skill: 'brief-writer', status: 'running', host: 'claude-app' };
+  const save = (score: { value: number; max: number }, extra: Record<string, unknown> = { run_id: 'run_b' }) =>
+    call(tools(registerArtifactTools), 'save_artifact', { title: 'Brief', type: 'other', content: '# Brief\nText.', score, ...extra });
+
+  beforeEach(() => {
+    h.installed = [briefRow()];
+    h.getRun.mockResolvedValue(briefRun);
+  });
+
+  it('routes on the installed skill\'s own rubric when the catalog does not ship its output type', async () => {
+    const above = JSON.parse((await save({ value: 90, max: 100 })).text);
+    expect(above.score_route).toMatchObject({ outcome: 'above_high', high: 80, low: 50, scale: 100, rubric: 'installed', decision_id: null });
+    expect(h.createArtifact).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'review', score: expect.objectContaining({ rubric_output_type: 'launch-brief' }) }));
+
+    const between = JSON.parse((await save({ value: 60, max: 100 })).text);
+    expect(between.score_route).toMatchObject({ outcome: 'between', rubric: 'installed', decision_id: 'dec_1' });
+    expect(h.raiseDecision).toHaveBeenLastCalledWith(expect.objectContaining({ question: expect.stringMatching(/^Ship "Brief" as it is\?/), idempotencyKey: 'score:art_1:between' }), 'mcp', expect.objectContaining({ serverKey: true, dedupe: 'open' }));
+
+    await save({ value: 30, max: 100 });
+    expect(h.createArtifact).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'draft' }));
+    expect(h.raiseDecision).toHaveBeenLastCalledWith(
+      expect.objectContaining({ idempotencyKey: 'score:art_1:below_low', action: { skill: 'brief-writer', params: { step: 'redraft', artifact_id: 'art_1' } } }),
+      'mcp',
+      expect.objectContaining({ serverKey: true, dedupe: 'open' })
+    );
+  });
+
+  it('finds the installed skill from skill_used too, and from an explicit output_type', async () => {
+    h.getRun.mockResolvedValue(null);
+    expect(JSON.parse((await save({ value: 60, max: 100 }, { skill_used: 'brief-writer' })).text).score_route).toMatchObject({ rubric: 'installed', outcome: 'between' });
+    expect(JSON.parse((await save({ value: 60, max: 100 }, { output_type: 'launch-brief' })).text).score_route).toMatchObject({ rubric: 'installed', outcome: 'between' });
+  });
+
+  it('the workspace rubric still wins over the installed one', async () => {
+    h.getArtifacts.mockResolvedValue([workspaceRubricArtifact('launch-brief', 9.5, 9)]);
+    expect(JSON.parse((await save({ value: 90, max: 100 })).text).score_route).toMatchObject({ rubric: 'workspace', high: 9.5, low: 9, outcome: 'between' });
+  });
+
+  it('never applies an installed rubric to a shipped output type', async () => {
+    h.installed = [briefRow({ skillContent: BRIEF_SKILL.replace('launch-brief', 'positioning-memo'), references: [{ path: 'references/positioning-memo-rubric.md', content: '---\nhigh: 2\nlow: 1\n---\n' }] })];
+    const body = JSON.parse((await save({ value: 27, max: 30 }, { run_id: 'run_b', content: memoExample })).text);
+    expect(body.score_route).toMatchObject({ rubric: 'shipped', high: 8, low: 5 });
+  });
+
+  it('with no rubric of its own, routes on the generic rubric get_skill shows', async () => {
+    h.installed = [briefRow({ references: [] })];
+    expect(JSON.parse((await save({ value: 6, max: 10 })).text).score_route).toMatchObject({ rubric: 'shipped', high: 8, low: 5, outcome: 'between' });
+  });
+
+  it('a shipped skill with the same name wins: its rubric, not the installed one', async () => {
+    h.installed = [briefRow({ name: 'positioning-memo' })];
+    h.getRun.mockResolvedValue({ ...briefRun, skill: 'positioning-memo' });
+    const body = JSON.parse((await save({ value: 27, max: 30 }, { run_id: 'run_b', content: memoExample })).text);
+    expect(body.score_route).toMatchObject({ rubric: 'shipped', high: 8, low: 5 });
+  });
+
+  it('update_artifact_status to review needs a score for an installed deliverable with lines', async () => {
+    const draft = { id: 'art_b', type: 'other', title: 'Brief', status: 'draft', content: 'x', skillUsed: 'brief-writer', runId: null, score: null };
+    h.findUnique.mockResolvedValue(draft);
+    h.getArtifact.mockResolvedValue(draft);
+    const res = await call(tools(registerArtifactTools), 'update_artifact_status', { artifact_id: 'art_b', status: 'review' });
+    expect(res.isError).toBe(true);
+    expect(res.text).toMatch(/launch-brief has no rubric score.*high 80, low 50/);
   });
 });
 

@@ -16,8 +16,15 @@ import { outputTypeOverride, unknownOutputTypeError, unknownScoreOutputTypeError
 import { artifactScoreSchema, toStoredScore } from '@/lib/artifacts/score';
 import { resolveRunId } from '../lib/run-id.js';
 import { checkUpdateShape, planRescore, planSkillSave, raiseScoreDecision, reviewWithoutScoreError, saveArtifactSkillArgs, scoreRouteBody, storedOutputType } from '../lib/skill-save.js';
+import { getEnabledInstalledSkillBodies, getEnabledInstalledSkillRows } from '@/lib/db/installed-skills';
 import { text, error } from '../lib/response.js';
 import { resolveCampaignId } from '../lib/resolvers.js';
+
+/** A lazy read that runs at most once, so one call reads the installed skills once. */
+function once<T>(read: () => Promise<T>): () => Promise<T> {
+  let pending: Promise<T> | null = null;
+  return () => (pending ??= read());
+}
 
 export function registerArtifactTools(server: McpServer) {
   // -----------------------------------------------------------------------
@@ -164,16 +171,18 @@ export function registerArtifactTools(server: McpServer) {
     },
     async ({ title, type, content, campaign_id, campaign_name, tags, skill_used, run_id, output_type, audience, score, score_notes }) => {
       try {
+        // One read of the installed skills serves both checks below.
+        const installedRows = once(getEnabledInstalledSkillRows);
         // A rubric defines its own output type, so it may name a new one.
         if (type !== RUBRIC_ARTIFACT_TYPE) {
-          const unknownType = await unknownOutputTypeError(output_type);
+          const unknownType = await unknownOutputTypeError(output_type, installedRows);
           if (unknownType) return error(unknownType);
         }
         const runLookup = await resolveRunId(run_id);
         if ('error' in runLookup) return error(runLookup.error);
         // Shape and score lines for an Artemis deliverable (mcp/lib/skill-save.ts).
         const planned = await planSkillSave({
-          type, content, run: runLookup.run, skillUsed: skill_used, outputType: outputTypeOverride(output_type), audience, score, scoreNotes: score_notes,
+          type, content, run: runLookup.run, skillUsed: skill_used, outputType: outputTypeOverride(output_type), audience, score, scoreNotes: score_notes, installedRows,
         });
         if ('refusal' in planned) return error(planned.refusal);
         const { plan } = planned;
@@ -280,7 +289,10 @@ export function registerArtifactTools(server: McpServer) {
         }
         // A rubric defines its own output type, so it may name a new one.
         if (existing.type !== RUBRIC_ARTIFACT_TYPE) {
-          const unknownType = (await unknownOutputTypeError(output_type)) ?? (await unknownScoreOutputTypeError(score?.rubric_output_type));
+          const installedBodies = once(getEnabledInstalledSkillBodies);
+          const unknownType =
+            (await unknownOutputTypeError(output_type, installedBodies)) ??
+            (await unknownScoreOutputTypeError(score?.rubric_output_type, installedBodies));
           if (unknownType) return error(unknownType);
         }
         const typeOverride = outputTypeOverride(output_type);

@@ -304,6 +304,8 @@ model InstalledSkill {
   source        String
   githubRepo    String?
   githubRef     String?
+  /// The commit githubRef resolved to when the files were last fetched.
+  githubSha     String?
   name          String
   description   String
   skillContent  String

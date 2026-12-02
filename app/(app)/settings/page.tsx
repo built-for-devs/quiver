@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { skillRefreshMessage } from '@/lib/skills/refresh-message';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -61,9 +62,13 @@ interface InstalledSkillRecord {
   description: string;
   githubRepo: string | null;
   githubRef: string | null;
+  /** The commit the installed files come from. */
+  githubSha?: string | null;
   isEnabled: boolean;
   lastFetchedAt: string;
   fetchError: string | null;
+  /** A built-in skill or adapter has this name, so the built-in one loads instead. */
+  shadowed?: boolean;
 }
 
 interface CurrentUser {
@@ -438,11 +443,18 @@ export default function SettingsPage() {
     setSkillBusy({ id, op: 'update' });
     try {
       const res = await fetch(`/api/skills/${id}`, { method: 'PATCH' });
-      const data = (await res.json()) as { skill?: InstalledSkillRecord; error?: string };
+      const data = (await res.json()) as {
+        skill?: InstalledSkillRecord;
+        error?: string;
+        previous_sha?: string | null;
+        sha?: string | null;
+        warning?: string;
+      };
       if (!res.ok || !data.skill) throw new Error(data.error ?? 'Update failed');
       const updated = data.skill;
       setInstalledSkills((prev) => prev.map((s) => (s.id === id ? updated : s)));
-      toast.success('Skill updated.');
+      toast.success(skillRefreshMessage(data));
+      if (data.warning) toast.warning(data.warning);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Update failed');
     } finally {
@@ -982,6 +994,14 @@ export default function SettingsPage() {
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-medium">{skill.name}</span>
                             {!skill.isEnabled && <Badge variant="outline">Disabled</Badge>}
+                            {skill.shadowed && (
+                              <Badge
+                                variant="secondary"
+                                title="A built-in skill has this name, so the built-in one loads in sessions and over MCP. Rename this skill in its SKILL.md and install it again to use it."
+                              >
+                                Shadowed by built-in
+                              </Badge>
+                            )}
                             {skill.fetchError && (
                               <Badge variant="destructive" title={skill.fetchError}>
                                 Update error
@@ -999,6 +1019,7 @@ export default function SettingsPage() {
                               >
                                 {skill.githubRepo}
                               </a>
+                              {skill.githubSha && <> @ <code>{skill.githubSha.slice(0, 7)}</code></>}
                               {' · '}
                               fetched {formatRelativeTime(skill.lastFetchedAt)}
                             </p>
