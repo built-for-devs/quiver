@@ -52,6 +52,8 @@ let lastRegisteredTools: string[] = [];
 
 vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
   class MockMcpServer {
+    prompt() {}
+    resource() {}
     constructor() {
       lastRegisteredTools = [];
     }
@@ -71,7 +73,8 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
       return mockConnect();
     }
   }
-  return { McpServer: MockMcpServer };
+  class ResourceTemplate {}
+  return { McpServer: MockMcpServer, ResourceTemplate };
 });
 
 vi.mock('@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js', () => {

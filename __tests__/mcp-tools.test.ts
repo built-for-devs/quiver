@@ -28,12 +28,15 @@ const registeredTools: string[] = [];
 
 vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
   class MockMcpServer {
+    prompt() {}
+    resource() {}
     tool(...args: unknown[]) {
       registeredTools.push(args[0] as string);
     }
     connect() {}
   }
-  return { McpServer: MockMcpServer };
+  class ResourceTemplate {}
+  return { McpServer: MockMcpServer, ResourceTemplate };
 });
 
 // Expected complete list of MCP tools, kept in sync with the tool modules
@@ -111,6 +114,9 @@ const EXPECTED_TOOLS = [
   'resume_job',
   'list_runs',
   'list_jobs',
+  // Artemis skill tools (2)
+  'list_skills',
+  'get_skill',
 ] as const;
 
 describe('MCP tool registration', () => {

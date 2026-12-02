@@ -526,6 +526,10 @@ Run state:
 - `list_runs`
 - `list_jobs`
 
+Artemis skills:
+- `list_skills`
+- `get_skill`
+
 ### Rubrics and artifact scores
 
 - A rubric is an artifact of type `rubric` whose content is JSON: `output_type`, optional `audience`, `dimensions` (each with what a 0, 2, 4 and 5 look like), `sure_yes`, `sure_no`, `high`, `low` and `shape_prompt`. Every artifact write (MCP and REST) refuses a rubric body that does not parse and stores a valid one normalized (`lib/artifacts/rubric.ts`).
@@ -554,6 +558,14 @@ Run state:
 - A `runner` run (the self-hosted Artemis runner) needs `timeout_sec` and holds the job's lock for that long plus five minutes. It is refused with `{ refused: true, reason }`: `paused` when the job is paused, `locked` while another runner run of the job holds an unexpired lock, and `already_ran_today` when a daily or weekly job already finished a runner run today (UTC). `force` overrides only `already_ran_today`.
 - A runner run still running past its lock is failed with `lock expired` at the next runner start, and Quiver raises an `answer` decision about it with the idempotency key `<run id>:lock-expired`.
 - A `claude-app` or `scheduled` run still running 24 hours after it started is abandoned: `list_runs` and `list_jobs` report it as `failed` with error `abandoned` without writing, and the next `run_started` or `run_finished` records it. A late `run_finished` for it is answered `ignored`.
+
+### Artemis skills over MCP
+
+- `list_skills({ kind?, filter? })` returns `{ catalog_version, skills: [{ name, kind, description, output_type, adapters, needs_connector, installed }] }`. `kind` is `skill` (default), `adapter` or `all`. `needs_connector` lists the declared adapter categories the integrations config does not name.
+- `get_skill({ name, audience? })` returns the method to follow: `conventions` (the catalog's `skills/conventions/SKILL.md`, every time), `skill` (SKILL.md), `template`, `rubric` (`{ source: "workspace" | "shipped", output_type, content }`: the workspace's own rubric artifact wins over the shipped file), `example`, `adapters` (the adapter for each declared category the integrations config names), `resources` (other reference files, as `artemis://` URIs) and `quiver_tools` (the Quiver tools the skill calls that this caller can call). An unknown name is refused with the three closest names.
+- When conventions, SKILL.md, template, rubric, example and adapters together exceed 120,000 characters, the rubric and the example are not inlined and are listed in `resources` instead (`marketing-plan` is the one skill that does).
+- Each shipped skill is also an MCP prompt of the same name that hands off to `get_skill`. Templates, examples and reference files are MCP resources under `artemis://skills/<name>/references/<file>` and `artemis://adapters/<name>/references/<file>`, and rubrics under `artemis://rubrics/<output_type>[/<audience>]`, in the same shape as the inline rubric.
+- Both tools only read and are on the read-only allowlist.
 
 ### `propose_context_update` vs `apply_context_update`
 

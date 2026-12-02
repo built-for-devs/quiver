@@ -172,14 +172,15 @@ Point Claude Desktop, Cursor or another stdio MCP client at the absolute path to
       "command": "node",
       "args": ["/absolute/path/to/quiver/mcp/dist/index.js"],
       "env": {
-        "DATABASE_URL": "your-postgres-connection-string"
+        "DATABASE_URL": "your-postgres-connection-string",
+        "QUIVER_SKILLS_DIR": "/absolute/path/to/quiver/skills"
       }
     }
   }
 }
 ```
 
-Treat the database connection string as a credential.
+Treat the database connection string as a credential. `QUIVER_SKILLS_DIR` tells the skill tools (`list_skills`, `get_skill`) where the vendored Artemis catalog is, because a client can start the server from any directory. Without it, the server looks for `skills/` in its working directory and then in the parent directory.
 
 ### Remote HTTP endpoint
 

@@ -21,6 +21,9 @@
 
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 
+/** What an authenticated MCP caller may do: everything, or only READ_ONLY_TOOLS. */
+export type McpRole = 'full' | 'readonly';
+
 export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   // Context
   'get_context',
@@ -52,6 +55,9 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   'get_content_metrics',
   // Rubrics
   'get_rubric',
+  // Artemis skills
+  'list_skills',
+  'get_skill',
   // Decisions
   'list_decisions',
   'get_decision',
@@ -61,6 +67,11 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   'list_runs',
   'list_jobs',
 ]);
+
+/** Whether a caller with `role` can call `tool`. */
+export function canCallTool(role: McpRole, tool: string): boolean {
+  return role === 'full' || READ_ONLY_TOOLS.has(tool);
+}
 
 type RegisterFn = (name: string, ...rest: unknown[]) => RegisteredTool;
 
