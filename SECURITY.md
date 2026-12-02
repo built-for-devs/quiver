@@ -14,4 +14,4 @@ Out of scope: the hosted Quiver product at quivergtm.dev, which is a separate de
 
 ## Secrets
 
-Treat `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`, `MCP_AUTH_SECRET`, `MCP_READONLY_SECRET` and `CRON_SECRET` as credentials. If one may have been exposed, rotate it in its provider and redeploy.
+Keep `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`, `MCP_AUTH_SECRET`, `MCP_READONLY_SECRET`, `CRON_SECRET`, `QUIVER_SHARE_SECRET`, and `GITHUB_TOKEN` private. If a provider credential may have been exposed, revoke or rotate it with the provider. For an app-generated secret, generate a new value. Update your deployment environment and redeploy.

@@ -619,20 +619,7 @@ Every MCP tool call, prompt and resource read passes these caps before its handl
 
 ### Setup summary
 
-Stdio server:
-```bash
-cd mcp
-npm install
-npx prisma generate
-npm run build
-```
-
-Claude Desktop / Cursor use the built `mcp/dist/index.js` command.
-
-Remote HTTP connector uses deployed endpoint:
-- `https://<your-domain>/api/mcp`
-- `MCP_AUTH_SECRET` Bearer token. Required in production: without it the endpoint refuses every full-access request outside local development.
-- `MCP_READONLY_SECRET` optional second Bearer token limited to the read tools in `mcp/lib/read-only-tools.ts`.
+See [MCP setup](README.md#mcp-server) for stdio build commands, Streamable HTTP configuration, access levels, and a client example.
 
 ---
 
@@ -701,43 +688,7 @@ Build and validation order by dependency:
 
 ## Deploy story
 
-### Self-hosted on Vercel
-
-1. Fork repository
-2. Create Supabase project
-3. Create Anthropic API key
-4. Configure env vars in Vercel
-5. Run migrations
-6. Complete onboarding
-
-### Environment variables
-
-```env
-# Database
-DATABASE_URL=
-DIRECT_URL=
-
-# Supabase
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
-
-# Anthropic
-ANTHROPIC_API_KEY=
-
-# App
-NEXT_PUBLIC_APP_URL=
-QUIVER_SHARE_SECRET=
-
-# Required in production: /api/mcp refuses every full-access request without it
-MCP_AUTH_SECRET=
-
-# Optional: read-only Bearer token for /api/mcp (get_* and list_* tools only)
-MCP_READONLY_SECRET=
-
-# Required in production: Vercel sends this to /api/cron/pattern-report
-CRON_SECRET=
-```
+See [Deploy Quiver on Vercel](docs/self-hosting.md) and the [environment variable reference](README.md#environment-variables) for the maintained setup instructions.
 
 ---
 

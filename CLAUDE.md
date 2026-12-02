@@ -193,7 +193,7 @@ Do not pause for: UI components, API routes, lib utilities, types, bug fixes, de
 - Tool groups registered in both stdio and HTTP MCP servers: context, campaign, artifact, session, performance, workspace, research, content, rubric, decision, integrations, run state, Artemis skills, door limits. Both servers register them through `registerAllTools` in `mcp/lib/register-tools.ts`; add a new group there, not in either entrypoint.
 - Stdio entrypoint: `mcp/index.ts`.
 - HTTP entrypoint: `app/api/mcp/route.ts`.
-- Build command for stdio server artifact: `cd mcp && npm install && npx prisma generate && npm run build`.
+- Build and configuration: see [Local stdio server](README.md#local-stdio-server).
 
 ---
 
