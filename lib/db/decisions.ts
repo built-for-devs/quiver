@@ -147,8 +147,10 @@ export interface SupersedeRequest {
  *
  * `supersede` (server code only): in the same transaction, under the
  * decisions lock, the pending decisions it names are marked done with its
- * note. The cap is checked first, so a create refused at the cap changes
- * nothing; any failure rolls the whole transaction back.
+ * note, then the cap is checked, then the decision is created. Closed
+ * decisions do not count toward the cap, so at exactly the cap a rescore swaps
+ * the old decision for the new one. A refusal or any other failure rolls the
+ * whole transaction back, close included.
  */
 export async function createDecision(
   input: NewDecision,
@@ -166,14 +168,17 @@ export async function createDecision(
 
   try {
     return await withWorkspaceLock(LOCK_NAMES.decisions, async (tx) => {
-      const existing = input.idempotencyKey ? await findByKey(tx, input.idempotencyKey, dedupe) : null;
-      if (!existing && !options.system && (await tx.decision.count({ where: { status: 'pending' } })) >= PENDING_DECISION_CAP) {
-        throw new DecisionLimitError(PENDING_DECISION_CAP);
-      }
+      // Close first, so the decisions a rescore replaces do not count toward
+      // the cap: at exactly the cap, a rescore swaps old for new. A refusal or
+      // any failure below rolls the close back with the transaction.
       if (supersede) {
         await supersedePendingDecisions({ ...supersede, keepKey: input.idempotencyKey ?? null }, tx);
       }
+      const existing = input.idempotencyKey ? await findByKey(tx, input.idempotencyKey, dedupe) : null;
       if (existing) return { decision: existing, created: false };
+      if (!options.system && (await tx.decision.count({ where: { status: 'pending' } })) >= PENDING_DECISION_CAP) {
+        throw new DecisionLimitError(PENDING_DECISION_CAP);
+      }
       const decision = await tx.decision.create({
         data: {
           createdBy,

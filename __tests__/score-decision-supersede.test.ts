@@ -58,17 +58,18 @@ describe('createDecision with supersede', () => {
   const input = { type: 'yes_no' as const, question: 'Ship?', idempotencyKey: 'score:art_1:between' };
   const supersede = { keyPrefixes: ['score:art_1:'], note: SUPERSEDED_BY_RESCORE_NOTE };
 
-  it('checks the cap, closes the earlier decisions and creates, all inside the lock', async () => {
+  it('closes the earlier decisions, then checks the cap, then creates, all inside the lock', async () => {
     await createDecision(input, 'mcp', { dedupe: 'open', supersede });
-    expect(order).toEqual(['lock', 'count', 'supersede', 'create']);
+    expect(order).toEqual(['lock', 'supersede', 'count', 'create']);
     const { where } = db.decision.updateMany.mock.calls[0][0] as never as { where: { NOT: unknown } };
     expect(where.NOT).toEqual({ OR: [{ idempotencyKey: 'score:art_1:between' }, { idempotencyKey: { startsWith: 'score:art_1:between#' } }] });
   });
 
-  it('at the cap, refuses before closing anything', async () => {
-    db.decision.count.mockResolvedValueOnce(PENDING_DECISION_CAP);
+  it('at the cap after the close, refuses inside the transaction, so the close rolls back with it', async () => {
+    db.decision.count.mockImplementationOnce(async () => { order.push('count'); return PENDING_DECISION_CAP; });
     await expect(createDecision(input, 'mcp', { dedupe: 'open', supersede })).rejects.toBeInstanceOf(DecisionLimitError);
-    expect(db.decision.updateMany).not.toHaveBeenCalled();
+    expect(order).toEqual(['lock', 'supersede', 'count']);
+    expect(db.decision.create).not.toHaveBeenCalled();
   });
 });
 
