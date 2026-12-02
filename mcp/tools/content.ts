@@ -20,6 +20,8 @@ import { getActiveContext } from '@/lib/db/context';
 import { text, error } from '../lib/response.js';
 import { resolveCampaignId } from '../lib/resolvers.js';
 import { resolveRunId } from '../lib/run-id.js';
+import { checkSkillShape } from '../lib/skill-save.js';
+import { outputTypeOverride, unknownOutputTypeError } from '@/lib/skills/output-types';
 
 /**
  * Resolve a content piece by ID, slug, or title partial match.
@@ -152,11 +154,24 @@ export function registerContentTools(server: McpServer) {
       campaign_name: z.string().optional().describe('Campaign name'),
       status: z.string().optional().default('draft').describe('Initial status'),
       run_id: z.string().trim().min(1).max(64).optional().describe('The run_id get_skill returned; stored on the piece'),
+      skill_used: z.string().trim().max(100).optional().describe('The Artemis skill that produced the body (artemis:<name>); used for the shape check, not stored'),
+      output_type: z.string().trim().max(64).optional().describe("The skill's output type whose template the body follows; selects the template for the shape check. Refused when no catalog skill declares it and the workspace has no rubric for it"),
     },
     async (args) => {
       try {
+        const unknownType = await unknownOutputTypeError(args.output_type);
+        if (unknownType) return error(unknownType);
         const runLookup = await resolveRunId(args.run_id);
         if ('error' in runLookup) return error(runLookup.error);
+        // A piece passes the shape check save_artifact applies only when the
+        // call names the skill or output type: a run_id alone never applies a
+        // deliverable template to a publishable body, which has no such
+        // wrapper sections (mcp/lib/skill-save.ts).
+        const typeOverride = outputTypeOverride(args.output_type);
+        if (args.skill_used || typeOverride) {
+          const shape = checkSkillShape({ content: args.body, run: runLookup.run, skillUsed: args.skill_used, outputType: typeOverride });
+          if (shape) return error(shape);
+        }
         // Validate content_type
         const VALID_CONTENT_TYPES = [
           'blog_post', 'case_study', 'landing_page', 'changelog',
