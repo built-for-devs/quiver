@@ -364,3 +364,48 @@ model WorkspaceSetting {
 
   @@map("workspace_settings")
 }
+
+/// One run of a job (lib/db/agent-runs.ts).
+model AgentRun {
+  id               String    @id @default(uuid())
+  job              String
+  startedAt        DateTime  @default(now())
+  finishedAt       DateTime?
+  /// claude-app | scheduled | runner. Only a runner run takes the lock and
+  /// can be refused (lib/agent/run-rules.ts, hostTakesLock).
+  host             String    @default("claude-app")
+  /// running | done | failed
+  status           String    @default("running")
+  /// A runner run still `running` after this has died; the next runner
+  /// start fails it. Null for claude-app and scheduled runs (no lock).
+  lockUntil        DateTime?
+  failedStep       String?
+  error            String?
+  costUsd          Float     @default(0)
+  decisionsCreated Int       @default(0)
+  /// The finding: { headline, line, noted, produced, delivered, cost_usd, failed_step }
+  summary          Json?
+  logUrl           String?
+  /// Who started it: `mcp` for an MCP caller.
+  startedBy        String
+  /// The catalog skill get_skill opened this run for; null for a run_started run.
+  skill            String?
+
+  @@index([job, startedAt])
+  @@index([status])
+  @@index([startedAt])
+  @@map("agent_runs")
+}
+
+/// A named job: whether it is paused, and its last run.
+model AgentJob {
+  id           String   @id @default(uuid())
+  job          String   @unique
+  paused       Boolean  @default(false)
+  pausedReason String?
+  lastRunId    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("agent_jobs")
+}

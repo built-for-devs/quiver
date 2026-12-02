@@ -518,6 +518,14 @@ Integrations config:
 - `get_integrations`
 - `set_integrations`
 
+Run state:
+- `run_started`
+- `run_finished`
+- `pause_job`
+- `resume_job`
+- `list_runs`
+- `list_jobs`
+
 ### Rubrics and artifact scores
 
 - A rubric is an artifact of type `rubric` whose content is JSON: `output_type`, optional `audience`, `dimensions` (each with what a 0, 2, 4 and 5 look like), `sure_yes`, `sure_no`, `high`, `low` and `shape_prompt`. Every artifact write (MCP and REST) refuses a rubric body that does not parse and stores a valid one normalized (`lib/artifacts/rubric.ts`).
@@ -538,6 +546,14 @@ Integrations config:
 - For each category of tool (`crm`, `analytics`, `email`, `tracker` and so on), the tool the workspace uses and a field mapping from the names a skill uses to the names in that tool: `{ "crm": { "tool": "attio", "fields": { "lifecycle_stage": "stage" } } }`. Adapters read it with `get_integrations` before calling a tool.
 - `set_integrations` sets or removes one category. Categories and tools are lowercase slugs; a mapping value that looks like a key or token is refused, because credentials never belong in this config.
 - It is stored under the `integrations` key of `workspace_settings`, a key/value table for workspace-wide settings that MCP tools change at runtime.
+
+### Run state
+
+- A run of a job opens with `run_started` and closes with `run_finished` (status `done` or `failed`, cost, and the finding as `summary`). `host` says who runs it.
+- `claude-app` (the default, a person in a Claude client) and `scheduled` (a Claude scheduled task) runs are recorded and never locked or refused.
+- A `runner` run (the self-hosted Artemis runner) needs `timeout_sec` and holds the job's lock for that long plus five minutes. It is refused with `{ refused: true, reason }`: `paused` when the job is paused, `locked` while another runner run of the job holds an unexpired lock, and `already_ran_today` when a daily or weekly job already finished a runner run today (UTC). `force` overrides only `already_ran_today`.
+- A runner run still running past its lock is failed with `lock expired` at the next runner start, and Quiver raises an `answer` decision about it with the idempotency key `<run id>:lock-expired`.
+- A `claude-app` or `scheduled` run still running 24 hours after it started is failed as `abandoned` when runs are listed; a late `run_finished` for it is answered `ignored`.
 
 ### `propose_context_update` vs `apply_context_update`
 

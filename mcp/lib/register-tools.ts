@@ -25,6 +25,7 @@ import { registerContentTools } from '../tools/content.js';
 import { registerRubricTools } from '../tools/rubrics.js';
 import { registerDecisionTools } from '../tools/decisions.js';
 import { registerIntegrationTools } from '../tools/integrations.js';
+import { registerAgentRunTools } from '../tools/agent-runs.js';
 
 export function registerAllTools(server: McpServer): void {
   registerContextTools(server);
@@ -38,4 +39,5 @@ export function registerAllTools(server: McpServer): void {
   registerRubricTools(server);
   registerDecisionTools(server);
   registerIntegrationTools(server);
+  registerAgentRunTools(server);
 }

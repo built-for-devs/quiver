@@ -104,6 +104,13 @@ const EXPECTED_TOOLS = [
   // Integration tools (2)
   'get_integrations',
   'set_integrations',
+  // Run-state tools (6)
+  'run_started',
+  'run_finished',
+  'pause_job',
+  'resume_job',
+  'list_runs',
+  'list_jobs',
 ] as const;
 
 describe('MCP tool registration', () => {
