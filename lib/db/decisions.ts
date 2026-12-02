@@ -221,6 +221,29 @@ export async function answerDecision(id: string, answer: DecisionAnswer, answere
   return getDecision(id);
 }
 
+/** The note on a score decision a later rescore replaced. */
+export const SUPERSEDED_BY_RESCORE_NOTE =
+  'Superseded by a rescore of this artifact: the newer score decision, if any, is the one to answer.';
+
+/**
+ * pending -> done with a note, for every pending decision whose key starts
+ * with one of `keyPrefixes`, except the family of `keepKey` (the key and its
+ * `#n` generations). Done decisions do not count toward the pending cap.
+ * Returns how many were completed.
+ */
+export async function supersedePendingDecisions(input: { keyPrefixes: string[]; keepKey: string | null; note: string }): Promise<number> {
+  if (input.keyPrefixes.length === 0) return 0;
+  const result = await prisma.decision.updateMany({
+    where: {
+      status: 'pending',
+      OR: input.keyPrefixes.map((prefix) => ({ idempotencyKey: { startsWith: prefix } })),
+      ...(input.keepKey ? { NOT: { OR: keyFamily(input.keepKey) } } : {}),
+    },
+    data: { status: 'done', completionNote: input.note, completedAt: new Date() },
+  });
+  return result.count;
+}
+
 /** answered -> done (with an optional result URL) or failed (with the error). */
 export async function completeDecision(id: string, outcome: { resultUrl?: string; error?: string; note?: string }) {
   const failed = Boolean(outcome.error);

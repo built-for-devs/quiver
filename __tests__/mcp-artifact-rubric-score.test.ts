@@ -24,7 +24,10 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
 });
 
 vi.mock('@/lib/db', () => ({
-  prisma: { artifact: { findFirst: vi.fn(async () => null), findUnique: vi.fn(), update: vi.fn() } },
+  prisma: {
+    artifact: { findFirst: vi.fn(async () => null), findUnique: vi.fn(), update: vi.fn() },
+    decision: { updateMany: vi.fn(async () => ({ count: 0 })) },
+  },
 }));
 
 vi.mock('@/lib/db/artifacts', () => ({

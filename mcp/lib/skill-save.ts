@@ -22,7 +22,8 @@ import { RUBRIC_ARTIFACT_TYPE } from '@/lib/artifacts/rubric';
 import { deliverableSkillName, resolveDeliverable, resolveSaveDeliverable, scoreLines, shapeRefusal, type Deliverable, type ScoreLines } from '@/lib/skills/save-checks';
 import { getCatalog } from '@/lib/skills/catalog';
 import { missingSections, templateForOutputType } from '@/lib/skills/shape';
-import { routeScore, scoreDecisionKey, type ScoreRoute } from '@/lib/skills/score-routing';
+import { routeScore, scoreDecisionKey, scoreDecisionKeyPrefix, type ScoreOutcome, type ScoreRoute } from '@/lib/skills/score-routing';
+import { SUPERSEDED_BY_RESCORE_NOTE, supersedePendingDecisions } from '@/lib/db/decisions';
 import { getRun } from '@/lib/db/agent-runs';
 import type { RunLookup } from './run-id.js';
 
@@ -252,6 +253,30 @@ export async function raiseScoreDecision(
     return { id: null, error: result.error };
   }
   return { id: result.decision.id };
+}
+
+/**
+ * Before a rescore raises its decision: the pending score decisions for the
+ * artifact, and for the version it was forked from, are marked done with a
+ * note, so a stale "redraft" or "ship" question stops counting toward the
+ * pending cap. The family of `keep` (the decision the rescore raises) stays.
+ */
+export async function supersedeScoreDecisions(input: {
+  artifactIds: string[];
+  keep: { artifactId: string; outcome: ScoreOutcome } | null;
+}): Promise<number> {
+  const prefixes = Array.from(new Set(input.artifactIds)).map(scoreDecisionKeyPrefix);
+  try {
+    return await supersedePendingDecisions({
+      keyPrefixes: prefixes,
+      keepKey: input.keep ? scoreDecisionKey(input.keep.artifactId, input.keep.outcome) : null,
+      note: SUPERSEDED_BY_RESCORE_NOTE,
+    });
+  } catch (err) {
+    // The rescore is already stored; a stale decision left pending is logged, not fatal.
+    console.error('[quiver-mcp] earlier score decisions not superseded:', err);
+    return 0;
+  }
 }
 
 /** What `score_route` reports for a routed score. */

@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   createArtifact: vi.fn(),
   getRun: vi.fn(),
   raiseDecision: vi.fn(),
+  supersedePendingDecisions: vi.fn(async () => 0),
 }));
 
 vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
@@ -40,6 +41,10 @@ vi.mock('@/lib/db', () => ({
   },
 }));
 vi.mock('@/lib/db/agent-runs', () => ({ getRun: (...a: unknown[]) => h.getRun(...a), startRun: vi.fn() }));
+vi.mock('@/lib/db/decisions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/db/decisions')>()),
+  supersedePendingDecisions: (...a: unknown[]) => h.supersedePendingDecisions(...a),
+}));
 vi.mock('@/lib/decisions/service', () => ({ raiseDecision: (...a: unknown[]) => h.raiseDecision(...a) }));
 vi.mock('../mcp/lib/resolvers.js', () => ({ resolveCampaignId: vi.fn(async () => 'campaign-1') }));
 vi.mock('@/lib/db/context', () => ({ getActiveContext: vi.fn(async () => null) }));
@@ -596,7 +601,7 @@ describe('score.rubric_output_type on update_artifact', () => {
   });
 });
 
-describe('review fixes: score decisions, redrafts and rescoring', () => {
+describe('score decisions, redrafts and rescoring', () => {
   const memo = { id: 'art_1', type: 'positioning', title: 'Memo', status: 'draft', content: memoExample, skillUsed: 'artemis:positioning-memo', runId: null, score: null };
   const scoreOf = (value: number) => ({ value, max: 30, rubric_output_type: 'positioning-memo' });
 
@@ -639,6 +644,21 @@ describe('review fixes: score decisions, redrafts and rescoring', () => {
     await call(tools(registerArtifactTools), 'update_artifact', { artifact_id: 'art_1', content: memoExample + '\nMore.', score: scoreOf(20) });
     expect(h.updateArtifact).toHaveBeenCalledWith('art_v2', expect.objectContaining({ status: 'review' }));
     expect(h.raiseDecision).toHaveBeenLastCalledWith(expect.objectContaining({ idempotencyKey: 'score:art_v2:between' }), 'mcp', { serverKey: true });
+  });
+
+  it('a rescore supersedes the earlier pending score decision before raising the new one', async () => {
+    h.getArtifact.mockResolvedValue(memo);
+    await call(tools(registerArtifactTools), 'update_artifact', { artifact_id: 'art_1', score: scoreOf(6) });
+    expect(h.supersedePendingDecisions).toHaveBeenCalledWith(
+      expect.objectContaining({ keyPrefixes: ['score:art_1:'], keepKey: 'score:art_1:below_low' })
+    );
+    expect(h.supersedePendingDecisions.mock.invocationCallOrder[0]).toBeLessThan(h.raiseDecision.mock.invocationCallOrder[0]);
+
+    h.supersedePendingDecisions.mockClear();
+    await call(tools(registerArtifactTools), 'update_artifact', { artifact_id: 'art_1', content: memoExample + '\nMore.', score: scoreOf(29) });
+    expect(h.supersedePendingDecisions).toHaveBeenCalledWith(
+      expect.objectContaining({ keyPrefixes: ['score:art_1:', 'score:art_v2:'], keepKey: null })
+    );
   });
 
   it('a rescore never moves an approved or live artifact back', async () => {

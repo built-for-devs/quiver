@@ -15,7 +15,7 @@
  *
  * What it reads from: nothing. Pure.
  *
- * What it produces: `routeScore`, `shippedThresholds`, `scoreDecisionKey`,
+ * What it produces: `routeScore`, `shippedThresholds`, `scoreDecisionKey`, `scoreDecisionKeyPrefix`,
  *   `SCORE_OUTCOMES`.
  */
 
@@ -66,7 +66,12 @@ export function shippedThresholds(rubricMarkdown: string): Thresholds | null {
   }
 }
 
+/** The prefix every score decision key for an artifact starts with. */
+export function scoreDecisionKeyPrefix(artifactId: string): string {
+  return `score:${artifactId}:`;
+}
+
 /** One decision per artifact and outcome: asking twice returns the first. */
 export function scoreDecisionKey(artifactId: string, outcome: ScoreOutcome): string {
-  return `score:${artifactId}:${outcome}`;
+  return `${scoreDecisionKeyPrefix(artifactId)}${outcome}`;
 }
