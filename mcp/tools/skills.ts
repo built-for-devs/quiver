@@ -10,6 +10,11 @@
  * prompt of the same name, and each template, rubric, example and reference
  * file an MCP resource; `get_skill` is the floor that works in every client.
  *
+ * The workspace's enabled installed skills (Settings, Skills) are listed
+ * after the shipped ones and load through the same `get_skill`. A shipped
+ * skill or adapter wins on a name collision: the installed row is listed with
+ * `shadowed: true` and never loads.
+ *
  * `get_skill` of a skill opens a run (`startRun`, job = the skill name unless
  * `job` is given) with its `host`. Only a `runner` run can be refused; the
  * skill is still returned, with `run_id: null` and `refused: { reason }`.
@@ -24,7 +29,9 @@ import { z } from 'zod';
 import { getArtifacts } from '@/lib/db/artifacts';
 import { getIntegrations } from '@/lib/db/integrations';
 import { RUBRIC_ARTIFACT_TYPE, selectRubric, serializeRubric } from '@/lib/artifacts/rubric';
-import { catalogUnavailableMessage, findCatalogEntry, getCatalog, readCatalogFile, rubricFileFor, type Catalog } from '@/lib/skills/catalog';
+import { catalogUnavailableMessage, findCatalogEntry, getCatalog, parseSkillMeta, readCatalogFile, rubricFileFor, type Catalog } from '@/lib/skills/catalog';
+import { findEnabledInstalledSkill, getEnabledInstalledSkillBodies, getEnabledInstalledSkillNames, getEnabledInstalledSkillRows } from '@/lib/db/installed-skills';
+import { buildInstalledPayload, installedListRow, installedOwnRubric, installedReferences, installedRubric, INSTALLED_URI_PREFIX, isShadowed } from '@/lib/skills/installed';
 import {
   buildSkillPayload,
   closestNames,
@@ -32,6 +39,7 @@ import {
   listSkillRows,
   parseFileUri,
   rubricUri,
+  type SkillPayload,
   type SkillRubric,
 } from '@/lib/skills/skill-payload';
 import { startRun } from '@/lib/db/agent-runs';
@@ -116,11 +124,20 @@ export async function resolveRubric(catalog: Catalog, outputType: string, audien
     const content = file ? readCatalogFile(entry, file.path) : null;
     if (content) return { source: 'shipped', output_type: outputType, content };
   }
+  // An installed skill's output type: its own rubric file, picked as get_skill
+  // picks it (installed), else the generic one (shipped). One query; a
+  // shadowed skill is not served, so it does not count.
+  for (const row of await getEnabledInstalledSkillRows()) {
+    if (isShadowed(row.name.toLowerCase(), catalog)) continue;
+    if (parseSkillMeta(row.skillContent).outputTypes[0] !== outputType) continue;
+    const rubric = installedRubric(catalog, outputType, installedOwnRubric(row, outputType), null);
+    if (rubric) return rubric;
+  }
   return null;
 }
 
-export function unknownSkillMessage(name: string, catalog: Catalog): string {
-  const names = Array.from(catalog.skills.keys()).concat(Array.from(catalog.adapters.keys()));
+export function unknownSkillMessage(name: string, catalog: Catalog, installedNames: readonly string[] = []): string {
+  const names = Array.from(new Set(Array.from(catalog.skills.keys()).concat(Array.from(catalog.adapters.keys()), installedNames)));
   return `No skill or adapter named '${name}'. Closest: ${closestNames(name, names).join(', ')}. list_skills shows them all.`;
 }
 
@@ -145,7 +162,15 @@ export function registerSkillTools(server: McpServer, options: SkillToolOptions)
         const catalog = catalogOf();
         if (!catalog.loaded) return error(catalogUnavailableMessage(catalog));
         const integrations = await getIntegrations();
-        const skills = listSkillRows(catalog, { kind, filter, integrations });
+        const shipped = listSkillRows(catalog, { kind, filter, integrations });
+        // The workspace's enabled installed skills, after the shipped ones.
+        const needle = filter?.trim().toLowerCase() ?? '';
+        const installed = kind === 'adapter'
+          ? []
+          : (await getEnabledInstalledSkillBodies())
+              .map((row) => installedListRow(row, catalog, integrations))
+              .filter((r) => !needle || r.name.toLowerCase().includes(needle) || r.description.toLowerCase().includes(needle));
+        const skills = shipped.concat(installed);
         return text(JSON.stringify({ catalog_version: catalog.version, skills }, null, 2));
       } catch (err) {
         console.error('[quiver-mcp] list_skills error:', err);
@@ -159,18 +184,39 @@ export function registerSkillTools(server: McpServer, options: SkillToolOptions)
       const catalog = catalogOf();
       if (!catalog.loaded) return error(catalogUnavailableMessage(catalog));
       const wanted = name.toLowerCase();
-      const entry = NAME.test(wanted) ? findCatalogEntry(wanted, catalog) : null;
-      if (!entry) return error(unknownSkillMessage(name, catalog));
+      const valid = NAME.test(wanted);
+      // Shipped wins on a name collision; an installed skill loads only when no shipped one has its name.
+      const entry = valid ? findCatalogEntry(wanted, catalog) : null;
+      const installed = valid && !entry ? await findEnabledInstalledSkill(wanted) : null;
+      if (!entry && !installed) {
+        const names = (await getEnabledInstalledSkillNames()).map((r) => r.name.toLowerCase());
+        return error(unknownSkillMessage(name, catalog, names));
+      }
       const slug = audience && AUDIENCE.test(audience.toLowerCase()) ? audience.toLowerCase() : null;
-      const outputType = entry.kind === 'skill' ? entry.outputTypes[0] ?? null : null;
-      const payload = buildSkillPayload({
-        catalog,
-        entry,
-        integrations: await getIntegrations(),
-        workspaceRubric: outputType ? await workspaceRubric(outputType, slug) : null,
-        audience: slug,
-        toolNames: options.toolNames(),
-      });
+      const integrations = await getIntegrations();
+      let payload: SkillPayload;
+      if (entry) {
+        const outputType = entry.kind === 'skill' ? entry.outputTypes[0] ?? null : null;
+        payload = buildSkillPayload({
+          catalog,
+          entry,
+          integrations,
+          workspaceRubric: outputType ? await workspaceRubric(outputType, slug) : null,
+          audience: slug,
+          toolNames: options.toolNames(),
+        });
+      } else {
+        const row = installed!;
+        const outputType = parseSkillMeta(row.skillContent).outputTypes[0] ?? null;
+        payload = buildInstalledPayload({
+          catalog,
+          row,
+          integrations,
+          workspaceRubric: outputType ? await workspaceRubric(outputType, slug) : null,
+          audience: slug,
+          toolNames: options.toolNames(),
+        });
+      }
       const visible = { ...payload, quiver_tools: payload.quiver_tools.filter((t) => canCallTool(role, t)) };
       // An adapter is not a run: a skill loads it, inside the skill's own run.
       // The read-only key never writes, so it opens none either.
@@ -269,6 +315,21 @@ function registerSkillResources(server: McpServer, catalogOf: () => Catalog) {
     new ResourceTemplate('artemis://adapters/{name}/references/{file}', { list: fileList('adapter') }),
     { description: 'Reference files of the Artemis adapters', mimeType: 'text/markdown' },
     readFile
+  );
+
+  server.resource(
+    'artemis-installed-files',
+    new ResourceTemplate(`${INSTALLED_URI_PREFIX}{name}/references/{file}`, { list: undefined }),
+    { description: "Reference files of the workspace's installed skills", mimeType: 'text/markdown' },
+    async (uri: URL, variables: Record<string, string | string[]>) => {
+      const name = firstValue(variables.name).toLowerCase();
+      const path = `references/${firstValue(variables.file)}`;
+      // A shadowed installed skill is never served, here as in get_skill.
+      const row = NAME.test(name) && !isShadowed(name, catalogOf()) ? await findEnabledInstalledSkill(name) : null;
+      const ref = row ? installedReferences(row.references).find((r) => r.path === path) : undefined;
+      if (!ref) throw new Error(`No installed skill file at ${uri.href}.`);
+      return markdown(uri.href, ref.content);
+    }
   );
 
   const rubricList = () => {

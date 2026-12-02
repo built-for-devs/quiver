@@ -21,17 +21,27 @@
  *   declared on a tie) is used, so a run's second deliverable is checked
  *   and scored against its own template and rubric.
  *
+ *   An installed skill (`resolveSaveDeliverable`): when no catalog skill
+ *   names the deliverable, the workspace's enabled installed skill named by
+ *   the run or `skill_used` (or declaring the explicit output type) owns it,
+ *   and its score lines come from the rubric get_skill shows for it: the
+ *   workspace's, else the catalog's for a shipped output type (an installed
+ *   rubric never stands in for a vetted one), else its own (`installed`),
+ *   else the generic one. Its shape is not checked.
+ *
  *   Also used by update_artifact (new content on a skill-linked artifact),
  *   update_artifact_status (review needs a score) and save_content.
  *
- * What it reads from: the vendored catalog and the workspace's rubric
- *   artifacts.
+ * What it reads from: the vendored catalog, the workspace's rubric
+ *   artifacts, its enabled installed skills.
  *
  * What it produces: `resolveDeliverable`, `resolveSaveDeliverable`,
  *   `deliverableSkillName`, `shapeRefusal`, `scoreLines`.
  */
 
 import { getArtifacts } from '@/lib/db/artifacts';
+import { getEnabledInstalledSkillRows } from '@/lib/db/installed-skills';
+import { installedDeliverableFor, installedRubric, type InstalledDeliverable, type InstalledSkillRow } from '@/lib/skills/installed';
 import { RUBRIC_ARTIFACT_TYPE, selectRubric } from '@/lib/artifacts/rubric';
 import { getCatalog, readCatalogFile, rubricFileFor, type Catalog, type CatalogEntry } from '@/lib/skills/catalog';
 import { missingSections, templateForOutputType } from '@/lib/skills/shape';
@@ -40,11 +50,13 @@ import { shippedThresholds, type Thresholds } from '@/lib/skills/score-routing';
 export interface Deliverable {
   skill: CatalogEntry | null;
   outputType: string | null;
+  /** The installed skill that owns it, when no catalog skill does. */
+  installed?: InstalledDeliverable | null;
 }
 
-/** The name of the skill that produced the deliverable. */
+/** The name of the skill that produced the deliverable, catalog or installed. */
 export function deliverableSkillName(deliverable: Deliverable): string | undefined {
-  return deliverable.skill?.name;
+  return deliverable.skill?.name ?? deliverable.installed?.name;
 }
 
 function skillFromName(name: string | null | undefined, catalog: Catalog): CatalogEntry | null {
@@ -69,14 +81,10 @@ function bestFitOutputType(skill: CatalogEntry, content: string, catalog: Catalo
   return best;
 }
 
-export interface DeliverableInput {
-  outputType?: string | null;
-  runSkill?: string | null;
-  skillUsed?: string | null;
-  content?: string;
-}
-
-export function resolveDeliverable(input: DeliverableInput, catalog: Catalog = getCatalog()): Deliverable {
+export function resolveDeliverable(
+  input: { outputType?: string | null; runSkill?: string | null; skillUsed?: string | null; content?: string },
+  catalog: Catalog = getCatalog()
+): Deliverable {
   const skill = skillFromName(input.runSkill, catalog) ?? skillFromName(input.skillUsed, catalog);
   const explicit = input.outputType?.trim().toLowerCase();
   if (explicit) return { skill, outputType: explicit };
@@ -85,9 +93,27 @@ export function resolveDeliverable(input: DeliverableInput, catalog: Catalog = g
   return { skill, outputType: bestFitOutputType(skill, input.content, catalog) };
 }
 
-/** The deliverable a save belongs to. */
-export async function resolveSaveDeliverable(input: DeliverableInput, catalog: Catalog = getCatalog()): Promise<Deliverable> {
-  return resolveDeliverable(input, catalog);
+function catalogDeclares(catalog: Catalog, outputType: string): boolean {
+  return Array.from(catalog.skills.values()).some((e) => e.outputTypes.includes(outputType));
+}
+
+/**
+ * `resolveDeliverable`, then, when no catalog skill owns the deliverable, the
+ * workspace's installed skill that does (see the header). Reads the installed
+ * skills only when there is a name the catalog does not have, or an explicit
+ * output type it does not declare.
+ */
+export async function resolveSaveDeliverable(
+  input: { outputType?: string | null; runSkill?: string | null; skillUsed?: string | null; content?: string },
+  installedRows: () => Promise<readonly InstalledSkillRow[]> = getEnabledInstalledSkillRows,
+  catalog: Catalog = getCatalog()
+): Promise<Deliverable> {
+  const base = resolveDeliverable(input, catalog);
+  if (base.skill) return base;
+  const names = [input.runSkill, input.skillUsed].filter((n): n is string => Boolean(n?.trim()));
+  if (names.length === 0 && (!base.outputType || catalogDeclares(catalog, base.outputType))) return base;
+  const installed = installedDeliverableFor(await installedRows(), names, base.outputType, catalog);
+  return installed ? { skill: null, outputType: installed.outputType, installed } : base;
 }
 
 export interface ShapeRefusal {
@@ -125,10 +151,14 @@ export function shapeRefusal(
 }
 
 export interface ScoreLines extends Thresholds {
-  source: 'workspace' | 'shipped';
+  source: 'workspace' | 'shipped' | 'installed';
 }
 
-/** The high and low lines for an output type: the workspace's rubric, else the shipped one. */
+/**
+ * The high and low lines for an output type: the workspace's rubric, else
+ * the shipped one, else, for an installed skill's deliverable, the rubric
+ * get_skill shows for it (its own, else the generic one).
+ */
 export async function scoreLines(
   deliverable: Deliverable,
   audience: string | null,
@@ -144,6 +174,12 @@ export async function scoreLines(
     const file = rubricFileFor(entry, outputType);
     const lines = file ? shippedThresholds(readCatalogFile(entry, file.path) ?? '') : null;
     if (lines) return { ...lines, source: 'shipped' };
+  }
+  const installed = deliverable.installed;
+  if (installed && installed.outputType === outputType) {
+    const rubric = installedRubric(catalog, outputType, installed.ownRubric, null);
+    const lines = rubric ? shippedThresholds(rubric.content) : null;
+    if (rubric && lines) return { ...lines, source: rubric.source === 'installed' ? 'installed' : 'shipped' };
   }
   return null;
 }

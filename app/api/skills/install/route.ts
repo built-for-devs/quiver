@@ -9,6 +9,9 @@
  *   - Requires admin role; returns 401 otherwise.
  *   - Returns 400 if githubRepo is not in owner/repo format.
  *   - Returns 409 if the repo is already installed.
+ *   - Returns 409 if the skill's name is a shipped skill's or adapter's: the
+ *     shipped one wins on every surface, so the installed one would never
+ *     load (shippedNameError in lib/skills/installed.ts).
  *   - Returns 422 if fetchSkillFromGithub throws (SKILL.md not found, etc.).
  */
 
@@ -19,6 +22,8 @@ import {
   getInstalledSkillByRepo,
 } from '@/lib/db/installed-skills';
 import { fetchSkillFromGithub } from '@/lib/skills/github-fetch';
+import { getCatalog } from '@/lib/skills/catalog';
+import { shippedNameError } from '@/lib/skills/installed';
 
 const REPO_REGEX = /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
 
@@ -60,6 +65,9 @@ export async function POST(request: Request) {
       { status: 422 }
     );
   }
+
+  const nameTaken = shippedNameError(fetched.name, getCatalog(), 'install');
+  if (nameTaken) return NextResponse.json({ error: nameTaken }, { status: 409 });
 
   let skill;
   try {

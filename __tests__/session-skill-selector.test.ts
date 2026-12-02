@@ -37,14 +37,16 @@ vi.mock('@/lib/db', () => {
 
 vi.mock('@/lib/db/installed-skills', () => ({
   getInstalledSkillByName: vi.fn(),
+  getEnabledInstalledSkillRows: vi.fn(),
+  matchInstalledSkill: (rows: { name: string }[], name: string) => rows.find((r) => r.name.toLowerCase() === name.toLowerCase()) ?? null,
 }));
 
 import { assembleSystemPrompt, SKILL_SESSION_NOTE } from '@/lib/ai/session';
-import { getInstalledSkillByName } from '@/lib/db/installed-skills';
+import { getEnabledInstalledSkillRows } from '@/lib/db/installed-skills';
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(getInstalledSkillByName).mockResolvedValue(null);
+  vi.mocked(getEnabledInstalledSkillRows).mockResolvedValue([]);
 });
 
 describe('assembleSystemPrompt skill frameworks', () => {
@@ -73,26 +75,19 @@ describe('assembleSystemPrompt extra skills', () => {
   });
 
   it('appends installed skill content when extras is provided', async () => {
-    vi.mocked(getInstalledSkillByName).mockImplementation(async (name) => {
-      if (name === 'devrel-growth-advisor') {
-        return {
-          id: 'inst-1',
-          name: 'devrel-growth-advisor',
-          skillContent: '# DevRel content',
-          isEnabled: true,
-        } as never;
-      }
-      return null;
-    });
+    // A name no shipped skill has: a shipped name would load the shipped skill.
+    vi.mocked(getEnabledInstalledSkillRows).mockResolvedValue([
+      { id: 'inst-1', name: 'acme-devrel-kit', skillContent: '# DevRel content', isEnabled: true },
+    ] as never);
 
     const result = await assembleSystemPrompt({
       mode: 'feedback',
-      extraInstalledSkillNames: ['devrel-growth-advisor'],
+      extraInstalledSkillNames: ['acme-devrel-kit'],
     });
 
     expect(result.systemPrompt).toContain('## Skill: customer-research');
     expect(result.systemPrompt).toContain('# DevRel content');
-    expect(result.skillNames).toEqual(['customer-research', 'devrel-growth-advisor']);
+    expect(result.skillNames).toEqual(['customer-research', 'acme-devrel-kit']);
   });
 
   it('skips extras already loaded by mode default', async () => {

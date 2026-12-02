@@ -17,12 +17,16 @@
  *   - Missing skill file: throws a descriptive error (not a silent empty string).
  *   - Unknown mode: throws with the list of valid modes.
  *   - Empty skill file: throws rather than injecting empty content.
+ *   - A shipped skill or adapter wins over an installed skill with its name,
+ *     here as over MCP, so an installed skill is looked up only for a name
+ *     nothing shipped has.
  */
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import type { SessionMode, ArtifactType } from '@/types';
-import { getInstalledSkillByName } from '@/lib/db/installed-skills';
+import { getEnabledInstalledSkillRows, matchInstalledSkill } from '@/lib/db/installed-skills';
+import { findCatalogEntry, getCatalog, readCatalogFile } from '@/lib/skills/catalog';
 
 const SKILLS_DIR = join(process.cwd(), 'skills');
 
@@ -100,32 +104,49 @@ export async function loadSkills(skillNames: string[]): Promise<string> {
     }
   }
 
-  // Resolve all DB lookups in one round-trip — this runs at session-start hot path.
-  // DB-installed skills bypass the filesystem cache because content can change at any
-  // time via admin install/update/toggle/delete actions.
-  const installedResults = await Promise.all(
-    skillNames.map((name) => getInstalledSkillByName(name))
-  );
+  // A shipped skill or adapter wins on a name collision, on every surface
+  // (here and the MCP's get_skill and list_skills), so an installed skill is
+  // looked up only for a name nothing shipped has.
+  const catalog = getCatalog();
+  const shipped = skillNames.map((name) => findCatalogEntry(name.toLowerCase(), catalog));
+
+  // One query for every name (this runs at session start), and none when
+  // every name is shipped. DB-installed skills bypass the filesystem cache
+  // because content can change at any time via admin actions.
+  const rows = shipped.every(Boolean) ? [] : await getEnabledInstalledSkillRows();
+  const installedResults = skillNames.map((name, i) => (shipped[i] ? null : matchInstalledSkill(rows, name)));
 
   for (let i = 0; i < skillNames.length; i++) {
     const name = skillNames[i];
     const installed = installedResults[i];
+    const entry = shipped[i];
 
-    // 1. DB-installed skill wins on name collision (issue #78 contract).
+    // 1. A DB-installed skill, when nothing shipped has its name.
     if (installed) {
       sections.push(`## Skill: ${name}\n\n${installed.skillContent}`);
       continue;
     }
 
-    // 2. Filesystem cache hit
-    const cached = skillCache.get(name);
+    // 2. A shipped adapter: its SKILL.md, as get_skill serves it.
+    if (entry?.kind === 'adapter') {
+      const adapter = readCatalogFile(entry, 'SKILL.md');
+      if (!adapter?.trim()) throw new Error(`Skill file is empty: adapter ${entry.name}.`);
+      sections.push(`## Skill: ${name}\n\n${adapter}`);
+      continue;
+    }
+
+    // The directory is the catalog's name, whatever case was asked for.
+    const dir = entry ? entry.name : name;
+
+    // 3. Filesystem cache hit
+    const cached = skillCache.get(dir);
     if (cached && now - cached.loadedAt < SKILL_CACHE_TTL) {
       sections.push(`## Skill: ${name}\n\n${cached.content}`);
       continue;
     }
 
-    // 3. Filesystem read
-    const filePath = join(SKILLS_DIR, name, 'SKILL.md');
+    // 4. Filesystem read
+    const filePath = join(SKILLS_DIR, dir, 'SKILL.md');
     let content: string;
     try {
       content = readFileSync(filePath, 'utf-8');
@@ -144,7 +165,7 @@ export async function loadSkills(skillNames: string[]): Promise<string> {
       );
     }
 
-    skillCache.set(name, { content, loadedAt: now });
+    skillCache.set(dir, { content, loadedAt: now });
     sections.push(`## Skill: ${name}\n\n${content}`);
   }
 

@@ -573,6 +573,12 @@ Door limits:
 - `save_artifact` and `save_content` take that `run_id` and store it on what they write; a `run_id` that names no run, or a run that is not running, is refused. A `run_id` is a correlation id, not proof: it links a write to its run and authorizes nothing. The skill's last write is followed by `run_finished`.
 - Both tools are on the read-only allowlist. For the read-only key, `get_skill` returns the skill with `run_id: null` and opens no run.
 
+### Installed skills over MCP
+
+- A team's enabled installed skills (Settings, Skills, from a public GitHub repo) are listed by `list_skills` after the shipped ones (`installed: true`) and load through `get_skill` in the same shape. An installed skill with no template or rubric of its own gets the catalog's generic ones; for an output type a catalog skill declares, the catalog's rubric is used, never the installed one. Its other reference files are resources under `artemis://installed/<name>/references/<file>`, and `quiver_tools` lists only real Quiver tools whatever the skill claims.
+- A shipped skill or adapter always wins a name collision: in sessions, over MCP and in the API. An installed row with a shipped name is listed with `shadowed: true` and never loads, installing under a shipped name is refused (409), and a refresh keeps the stored name and warns when it is shadowed.
+- Install limits: SKILL.md at most 200,000 characters; at most 30 reference files, each at most 120,000 characters and 1,000,000 in total; every GitHub request times out after 15 seconds, and a body over its cap is refused while it is read. A skill that declares any `artemis-*` metadata must declare output type, reads, writes and public. Names are stored lowercased.
+
 ### Skill deliverables on save
 
 - **Shape.** A deliverable of an Artemis output type must carry every section its template requires. The output type comes from the call's `output_type`, else the run's skill (`run_id`), else `skill_used`. A section that the template marks optional, or that depends on a condition the save cannot see (a mode, "only when"), is not required; a pair "A (mode) or B (mode)" needs one of the two. `save_artifact` refuses a deliverable with missing sections and names them (`{ error: "missing_sections", output_type, missing, message }`). `update_artifact` refuses new content that drops a section the previous content had. `save_content` checks only when the call names `skill_used` or `output_type`.

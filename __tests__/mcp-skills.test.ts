@@ -21,6 +21,7 @@ vi.mock('@anthropic-ai/sdk', () => {
 });
 vi.mock('@/lib/db/artifacts', () => ({ getArtifacts: (...a: unknown[]) => h.getArtifacts(...a) }));
 vi.mock('@/lib/db/integrations', () => ({ getIntegrations: () => h.getIntegrations() }));
+vi.mock('@/lib/db/installed-skills', () => ({ getEnabledInstalledSkillBodies: async () => [], getEnabledInstalledSkillRows: async () => [], getEnabledInstalledSkillNames: async () => [], getInstalledSkillByName: async () => null, findEnabledInstalledSkill: async () => null }));
 vi.mock('@/lib/db/agent-runs', () => ({
   startRun: async () => ({ runId: 'run_t', expiredRunIds: [], lockExpiredDecisionIds: [] }),
   getRun: async () => null,
