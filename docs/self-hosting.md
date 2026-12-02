@@ -33,7 +33,9 @@ Expect Prisma to apply the checked-in migrations and exit successfully. This com
 
 ## 3. Configure and deploy the app
 
-In [Vercel](https://vercel.com/), import your fork as a Next.js project and select Node.js 20.x. Add the production values from the [configuration reference](../README.md#environment-variables), including the database and Supabase values and your [Anthropic API key](https://console.anthropic.com/settings/keys). Set `NEXT_PUBLIC_APP_URL` to the stable production origin, for example `https://quiver.example.com`, not a per-deployment preview URL. If you need to set or change it after the first deploy, redeploy.
+In [Vercel](https://vercel.com/), import your fork as a Next.js project and select a [supported Node.js runtime](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions). Vercel no longer offers Node.js 20 for new deployments, even though Quiver's CI still tests on 20.
+
+Add the production values from the [configuration reference](../README.md#environment-variables), including the database and Supabase values and your [Anthropic API key](https://console.anthropic.com/settings/keys). Set `NEXT_PUBLIC_APP_URL` to the stable production origin, for example `https://quiver.example.com`, not a per-deployment preview URL. If you need to set or change it after the first deploy, redeploy.
 
 Set `CRON_SECRET` for the monthly pattern report and `QUIVER_SHARE_SECRET` if you want to share sessions. Generate a separate value for each with `openssl rand -base64 32`. If you want remote MCP, generate a separate token for each access level you enable (see [HTTP MCP](../README.md#remote-http-endpoint)). You can leave both MCP tokens unset if you do not want to expose the tool endpoint to clients in production.
 
