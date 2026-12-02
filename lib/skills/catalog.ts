@@ -42,7 +42,16 @@ export function skillsRoot(env: Record<string, string | undefined> = process.env
   return !existsSync(here) && existsSync(join(parent, 'conventions', 'SKILL.md')) ? parent : here;
 }
 
-export const SKILLS_ROOT = skillsRoot();
+/**
+ * The catalog in the deployed app: a literal `process.cwd()` path, which the
+ * Next.js file tracer follows, so the routes that read it ship with it
+ * (next.config.mjs also lists them; scripts/check-skills-traced.mjs checks).
+ * QUIVER_SKILLS_DIR, or ../skills for the stdio server started from mcp/,
+ * applies only where ./skills is absent.
+ */
+const DEPLOYED_SKILLS_ROOT = join(process.cwd(), 'skills');
+
+export const SKILLS_ROOT = existsSync(DEPLOYED_SKILLS_ROOT) && !process.env.QUIVER_SKILLS_DIR ? DEPLOYED_SKILLS_ROOT : skillsRoot();
 export const ADAPTERS_SUBDIR = '_adapters';
 export const CONVENTIONS_SKILL = 'conventions';
 const REFERENCE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.md$/;

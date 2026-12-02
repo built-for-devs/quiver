@@ -1,5 +1,18 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  experimental: {
+    // The vendored Artemis catalog (/skills) is read at runtime with fs, and
+    // some routes reach it through a computed path the file tracer cannot
+    // follow. List every route that serves it so deployments ship it;
+    // scripts/check-skills-traced.mjs fails the build when one traces none.
+    outputFileTracingIncludes: {
+      '/api/mcp': ['./skills/**/*'],
+      '/api/skills': ['./skills/**/*'],
+      '/api/settings/skills': ['./skills/**/*'],
+      '/api/sessions/stream': ['./skills/**/*'],
+      '/api/sessions/skills': ['./skills/**/*'],
+    },
+  },
   webpack(config) {
     // mcp/tools/*.ts files use ESM-style .js imports (e.g. '../lib/response.js')
     // which TypeScript resolves to the .ts source. Next.js webpack needs the same
