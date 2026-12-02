@@ -19,7 +19,7 @@ import { z } from 'zod';
 import { getArtifacts } from '@/lib/db/artifacts';
 import { getIntegrations } from '@/lib/db/integrations';
 import { RUBRIC_ARTIFACT_TYPE, selectRubric, serializeRubric } from '@/lib/artifacts/rubric';
-import { findCatalogEntry, getCatalog, readCatalogFile, rubricFileFor, type Catalog } from '@/lib/skills/catalog';
+import { catalogUnavailableMessage, findCatalogEntry, getCatalog, readCatalogFile, rubricFileFor, type Catalog } from '@/lib/skills/catalog';
 import {
   buildSkillPayload,
   closestNames,
@@ -92,6 +92,7 @@ export function registerSkillTools(server: McpServer, options: SkillToolOptions)
     async ({ kind, filter }) => {
       try {
         const catalog = catalogOf();
+        if (!catalog.loaded) return error(catalogUnavailableMessage(catalog));
         const integrations = await getIntegrations();
         const skills = listSkillRows(catalog, { kind, filter, integrations });
         return text(JSON.stringify({ catalog_version: catalog.version, skills }, null, 2));
@@ -105,6 +106,7 @@ export function registerSkillTools(server: McpServer, options: SkillToolOptions)
   server.tool('get_skill', GET_SKILL_DESCRIPTION, getSkillArgs, async ({ name, audience }) => {
     try {
       const catalog = catalogOf();
+      if (!catalog.loaded) return error(catalogUnavailableMessage(catalog));
       const wanted = name.toLowerCase();
       const entry = NAME.test(wanted) ? findCatalogEntry(wanted, catalog) : null;
       if (!entry) return error(unknownSkillMessage(name, catalog));

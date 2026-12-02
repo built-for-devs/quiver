@@ -90,6 +90,8 @@ export interface CatalogEntry {
 }
 
 export interface Catalog {
+  /** False when the root has no conventions/SKILL.md: the catalog did not load, and nothing is served from it. */
+  loaded: boolean;
   version: string;
   root: string;
   conventions: string;
@@ -238,15 +240,25 @@ export function indexCatalog(root: string = SKILLS_ROOT): Catalog {
   }
   const read = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8') : '');
   const generic = (file: string) => read(join(root, '_template', 'references', file)) || null;
+  const conventions = read(join(root, CONVENTIONS_SKILL, 'SKILL.md'));
   return {
+    loaded: conventions.trim().length > 0,
     version: read(join(root, 'PINNED_VERSION')).trim() || 'unknown',
     root,
-    conventions: read(join(root, CONVENTIONS_SKILL, 'SKILL.md')),
+    conventions,
     genericTemplate: generic('deliverable-template.md'),
     genericRubric: generic('deliverable-rubric.md'),
     skills,
     adapters,
   };
+}
+
+/** What a skill tool returns when the catalog did not load. */
+export function catalogUnavailableMessage(catalog: Catalog): string {
+  return (
+    `The Artemis skill catalog did not load: ${join(catalog.root, CONVENTIONS_SKILL, 'SKILL.md')} is missing. ` +
+    'Set QUIVER_SKILLS_DIR to the absolute path of the skills directory, or run the server from a full checkout.'
+  );
 }
 
 let cached: Catalog | null = null;
