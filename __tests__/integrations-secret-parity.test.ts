@@ -77,7 +77,6 @@ describe('secret check: allow-listed shapes still judge the body', () => {
     for (const id of [
       'price_1MoBy5LkdIwHu7ixZhnattbh',
       'cus_NffrFeUfNV2Hib',
-      'tok_1N3T00LkdIwHu7ixt44h1F8k',
       'cn_1MxvRqLkdIwHu7ixY0xbUcxk',
       'cs_test_a1YS1URlnyQCN5fUUduORoQ7Pw41PJqDWkIVQCpJPqkfIhd6tVY8XB1OLY',
       'cs_live_b1Fe2xdIwGHu7ixY0xbUcxkLkdIwHu7ixZhnattbhLkd',
@@ -181,6 +180,83 @@ describe('secret check: reference examples', () => {
       'glpat-abcdefghij1234567890',
     ]) {
       expect(looksLikeSecret(token), token).toBe(true);
+    }
+  });
+});
+
+describe('secret check: Stripe prefixes', () => {
+  it('refuses card tokens and webhook secrets, and never allows a key prefix in an id shape', () => {
+    const body = '1N3T00LkdIwHu7ixt44h1F8k';
+    for (const prefix of ['tok', 'sk', 'rk', 'pk', 'whsec']) {
+      expect(looksLikeSecret([prefix, body].join('_')), prefix).toBe(true);
+    }
+  });
+
+  it('accepts the other non-credential object ids', () => {
+    for (const prefix of ['ii', 'src', 'ba', 'fee', 'ic', 'sub_sched', 'plan', 'prc']) {
+      const id = [prefix, '1MxvRqLkdIwHu7ixY0xb'].join('_');
+      expect(looksLikeSecret(id), id).toBe(false);
+    }
+  });
+});
+
+describe('secret check: business tokens', () => {
+  it('reads q1 to q4, v1 to v9 and common sales abbreviations as words', () => {
+    for (const name of [
+      'Q1_Q3_Q4_Owner_Arr_Size_Value_Qtd__c',
+      'hs_v3_q2_campaign_zone_q4_q1_created_lost',
+      'fy_ytd_mtd_qtd_arr_mrr_sdr_ae_id_rollup',
+      'Pipeline_V2_FY_SDR_AE_Id',
+    ]) {
+      expect(looksLikeSecret(name), name).toBe(false);
+    }
+  });
+});
+
+describe('secret check: PEM blocks', () => {
+  it('refuses private keys and other PEM blocks', () => {
+    const dashes = '-'.repeat(5);
+    for (const label of ['PRIVATE KEY', 'RSA PRIVATE KEY', 'EC PRIVATE KEY', 'OPENSSH PRIVATE KEY', 'ENCRYPTED PRIVATE KEY']) {
+      const header = `${dashes}BEGIN ${label}${dashes}`;
+      expect(looksLikeSecret(header), label).toBe(true);
+      expect(looksLikeSecret(`${header}\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC`), label).toBe(true);
+    }
+  });
+});
+
+describe('secret check: catch rate per shape', () => {
+  const UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const LOWER = 'abcdefghijklmnopqrstuvwxyz';
+  const DIGITS = '0123456789';
+  const shapes: [string, string, number, number][] = [
+    ['upper case and digits, 20 to 40', UPPER + DIGITS, 20, 40],
+    ['lower case and digits, 20 to 40', LOWER + DIGITS, 20, 40],
+    ['hex, 20 to 31', '0123456789abcdef', 20, 31],
+    ['upper-case letters, 20 to 40', UPPER, 20, 40],
+    ['lower-case letters, 20 to 40', LOWER, 20, 40],
+  ];
+  for (const [name, alphabet, min, max] of shapes) {
+    it(`refuses at least 98% of random ${name} characters`, () => {
+      const next = seededRandom(42);
+      const samples = Array.from({ length: 1000 }, () => randomString(next, min + Math.floor(next() * (max - min + 1)), alphabet));
+      const caught = samples.filter((s) => looksLikeSecret(s)).length;
+      expect(caught / samples.length, samples.filter((s) => !looksLikeSecret(s)).slice(0, 5).join(', ')).toBeGreaterThanOrEqual(0.98);
+    });
+  }
+
+  it('still accepts long single-case field names', () => {
+    for (const name of [
+      'NUMBEROFEMPLOYEESRANGEBUCKET',
+      'LASTMODIFIEDBYINTEGRATIONUSERID',
+      'annualrecurringrevenuebyquarter',
+      'customerlifetimevalue2024quarter3',
+      'opportunityamountinusdconverted',
+      'gdprconsenttimestamputc',
+      'SFDCLEADSOURCEDETAILWEBINAR',
+      'kundennummerexternschluessel',
+      'a'.repeat(120),
+    ]) {
+      expect(looksLikeSecret(name), name).toBe(false);
     }
   });
 });

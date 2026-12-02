@@ -25,7 +25,13 @@
  *     shape (a known prefix, `_`, then 14 to 30 letters and digits; Checkout
  *     Session ids are longer) is accepted without judging.
  *   - A mixed-case run is also judged on its letter pairs: random letters
- *     use rare pairs (`qx`, `zk`) far more often than words do.
+ *     use rare pairs (`qx`, `zk`) far more often than words do. A run in one
+ *     case is judged on its letter pairs and vowels only, since it has no
+ *     camelCase boundaries; a hex run of 20 or more is refused.
+ *   - Quarters, versions and sales abbreviations (`Q3`, `v2`, `FY`, `YTD`,
+ *     `ARR`, `SDR`, `AE`, `Id`) read as words.
+ *   - Card tokens (`tok_`), webhook secrets (`whsec_`) and PEM blocks
+ *     (`-----BEGIN … PRIVATE KEY-----`) are refused.
  *   - In a URL, a path segment of digits only is a record id, not a key.
  *   - Known in its limits: a random key that happens to read as words, or a
  *     field name made of many one- and two-letter parts, is misjudged.
@@ -34,9 +40,9 @@
 /**
  * Credential formats with a recognisable prefix: Stripe, OpenAI, Anthropic,
  * Slack, GitHub, GitLab, AWS (access key ids and IAM unique ids), npm, Google,
- * Mailgun, Linear, Notion, Twilio API key sids, and JWTs. Each needs the
- * random part after the prefix, so a field named `pk_customer_id`,
- * `sk-product-category` or `key-account-owner` is not one.
+ * Mailgun, Linear, Notion, Twilio API key sids, JWTs, Stripe webhook secrets
+ * and card tokens. Each needs the random part after the prefix, so a field
+ * named `pk_customer_id`, `sk-product-category` or `key-account-owner` is not one.
  */
 const TOKEN_PREFIXES: readonly RegExp[] = [
   /^[spr]k_(?:live|test)_[A-Za-z0-9]{8,}/,
@@ -54,18 +60,22 @@ const TOKEN_PREFIXES: readonly RegExp[] = [
   /^ntn_[A-Za-z0-9]{20,}$/,
   /^SK[0-9a-fA-F]{32}$/,
   /^eyJ[A-Za-z0-9_-]+\./,
+  /^whsec_[A-Za-z0-9+/=]{16,}/,
+  /^tok_[A-Za-z0-9]{14,}/,
 ];
 
 /** `Bearer <token>`, judged on the whole value. */
 const BEARER = /^bearer\s+\S+/i;
 /** Slack incoming-webhook and workflow URLs: the path is the secret. */
 const SLACK_WEBHOOK = /hooks\.slack\.com\/(?:services|workflows|triggers)\//i;
+/** A PEM block header: private keys and other key material. */
+const PEM_HEADER = /-----BEGIN [A-Z0-9 ]+-----/;
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
 const URL_VALUE = /^https?:\/\//i;
 
 /** Stripe object ids in their strict shape, which name a record and grant nothing. */
 const STRIPE_OBJECT_ID =
-  /^(?:price|prod|cus|sub|pi|ch|in|pm|si|ii|txn|re|evt|acct|seti|src|card|po|tr|pyr|tok|cn)_[A-Za-z0-9]{14,30}$/;
+  /^(?:price|prod|cus|sub_sched|sub|pi|ch|in|pm|si|ii|txn|re|evt|acct|seti|src|card|po|tr|pyr|cn|ba|fee|ic|plan|prc)_[A-Za-z0-9]{14,30}$/;
 const STRIPE_CHECKOUT_SESSION_ID = /^cs_(?:test|live)_[A-Za-z0-9]{14,80}$/;
 
 /** Pieces are cut here; `/` and `+` stay inside a piece, as in base64 keys. */
@@ -80,8 +90,8 @@ const MIN_WORDY_SHARE = 0.7;
 const MAX_SHORT_SEGMENTS = 4;
 /** A whole piece in base64 or base64url characters, 32 or more long. */
 const BASE64ISH = /^[A-Za-z0-9+/_-]{32,}$/;
-/** A hex run of 32 or more. */
-const HEX = /^[0-9a-f]{32,}$/i;
+/** A hex run of 20 or more (with letters and digits, checked where it is used). */
+const HEX = /^[0-9a-f]{20,}$/i;
 
 /**
  * The 200 most common letter pairs in English words. Field names, even in
@@ -104,8 +114,17 @@ const MIN_COMMON_PAIR_SHARE = 0.6;
 /** Fewer letter pairs than this are too few to judge. */
 const MIN_JUDGED_PAIRS = 6;
 
-/** Camel-case aware segments: `XUtnFEMI` → `X`, `Utn`, `FEMI`; digit groups apart. */
-const SEGMENT = /[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+/g;
+/**
+ * Short business tokens that read as words in field names: quarters, versions
+ * and sales abbreviations (`Q3`, `v2`, `FY`, `ARR`, `SDR`, `Id`).
+ */
+const BUSINESS_TOKEN = /^(?:q[1-4]|v[1-9]|fy|ytd|qtd|mtd|arr|mrr|sdr|ae|id)$/i;
+
+/**
+ * Camel-case aware segments: `XUtnFEMI` → `X`, `Utn`, `FEMI`; digit groups
+ * apart, except a quarter or version (`Q3`, `v2`) stays one segment.
+ */
+const SEGMENT = /[qQ][1-4](?![0-9])|[vV][1-9](?![0-9])|[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+/g;
 
 function segments(text: string): string[] {
   return text.match(SEGMENT) ?? [];
@@ -113,10 +132,11 @@ function segments(text: string): string[] {
 
 /** One- and two-letter segments: many of them is how random mixed-case text breaks up. */
 function shortLetterSegments(text: string): number {
-  return segments(text).filter((s) => /^[A-Za-z]{1,2}$/.test(s)).length;
+  return segments(text).filter((s) => /^[A-Za-z]{1,2}$/.test(s) && !BUSINESS_TOKEN.test(s)).length;
 }
 
 function isWordy(segment: string): boolean {
+  if (BUSINESS_TOKEN.test(segment)) return true;
   if (/^[0-9]+$/.test(segment)) return segment.length <= 4;
   if (/^[A-Z]+$/.test(segment) && segment.length <= 4) return true;
   const lower = segment.toLowerCase();
@@ -151,14 +171,56 @@ export function commonPairShare(run: string): number {
   return pairs < MIN_JUDGED_PAIRS ? 1 : common / pairs;
 }
 
+/** A single-case run needs at least this many distinct characters to be judged on its letters. */
+const MIN_DISTINCT_CHARS = 8;
+/** A single-case run is random when less than this share of its letter pairs is common. */
+const MIN_SINGLE_CASE_PAIR_SHARE = 0.65;
+/** A single-case run is random when less than this share of its letters are vowels. */
+const MIN_VOWEL_SHARE = 0.25;
+
+/**
+ * For a run in one case: the share of common letter pairs inside its letter
+ * groups (digits split groups), and the share of vowels among its letters.
+ */
+function singleCaseScores(run: string): { pairShare: number; vowelShare: number; pairs: number } {
+  const lower = run.toLowerCase();
+  let pairs = 0;
+  let common = 0;
+  for (const group of lower.match(/[a-z]+/g) ?? []) {
+    if (BUSINESS_TOKEN.test(group)) continue;
+    for (let i = 1; i < group.length; i += 1) {
+      pairs += 1;
+      if (COMMON_LETTER_PAIRS.has(group.slice(i - 1, i + 1))) common += 1;
+    }
+  }
+  const letters = lower.replace(/[^a-z]/g, '');
+  const vowels = letters.replace(/[^aeiouy]/g, '').length;
+  return { pairShare: pairs === 0 ? 1 : common / pairs, vowelShare: letters.length === 0 ? 1 : vowels / letters.length, pairs };
+}
+
+/**
+ * A run in one case (letters and digits) that reads as random: enough distinct
+ * characters, and rare letter pairs, few vowels, or letters broken up by digits
+ * into groups too short to be words.
+ */
+function randomSingleCaseRun(run: string): boolean {
+  if (new Set(run.toLowerCase()).size < MIN_DISTINCT_CHARS) return false;
+  const { pairShare, vowelShare, pairs } = singleCaseScores(run);
+  if (pairs < MIN_JUDGED_PAIRS) return /[0-9]/.test(run) && /[a-z]/i.test(run);
+  return pairShare < MIN_SINGLE_CASE_PAIR_SHARE || vowelShare < MIN_VOWEL_SHARE;
+}
+
 /** A run of 20 or more that reads as random rather than as words. */
 function randomRun(run: string, inUrlPath: boolean): boolean {
   if (run.length < MIN_JUDGED_RUN) return false;
   if (inUrlPath && /^[0-9]+$/.test(run)) return false;
   if (HEX.test(run) && /[0-9]/.test(run) && /[a-f]/i.test(run)) return true;
+  const mixedCase = /[a-z]/.test(run) && /[A-Z]/.test(run);
+  // A run in one case has no camelCase boundaries to find words by, so it is
+  // judged on its letter pairs and vowels, not on segments.
+  if (!mixedCase && /[a-z]/i.test(run)) return randomSingleCaseRun(run);
   if (shortLetterSegments(run) >= MAX_SHORT_SEGMENTS) return true;
   if (wordyShare(run) < MIN_WORDY_SHARE) return true;
-  const mixedCase = /[a-z]/.test(run) && /[A-Z]/.test(run);
   return mixedCase && commonPairShare(run) < MIN_COMMON_PAIR_SHARE;
 }
 
@@ -178,7 +240,7 @@ function secretPiece(piece: string, isUrl: boolean): boolean {
  */
 export function looksLikeSecret(value: string): boolean {
   const v = value.trim();
-  if (BEARER.test(v) || SLACK_WEBHOOK.test(v) || UUID.test(v)) return true;
+  if (BEARER.test(v) || PEM_HEADER.test(v) || SLACK_WEBHOOK.test(v) || UUID.test(v)) return true;
   const isUrl = URL_VALUE.test(v);
   return v
     .split(PIECE_SEPARATORS)
