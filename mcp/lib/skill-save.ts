@@ -22,8 +22,8 @@ import { RUBRIC_ARTIFACT_TYPE } from '@/lib/artifacts/rubric';
 import { deliverableSkillName, resolveDeliverable, resolveSaveDeliverable, scoreLines, shapeRefusal, type Deliverable, type ScoreLines } from '@/lib/skills/save-checks';
 import { getCatalog } from '@/lib/skills/catalog';
 import { missingSections, templateForOutputType } from '@/lib/skills/shape';
-import { routeScore, scoreDecisionKey, scoreDecisionKeyPrefix, type ScoreOutcome, type ScoreRoute } from '@/lib/skills/score-routing';
-import { SUPERSEDED_BY_RESCORE_NOTE, supersedePendingDecisions } from '@/lib/db/decisions';
+import { routeScore, scoreDecisionKey, scoreDecisionKeyPrefix, type ScoreRoute } from '@/lib/skills/score-routing';
+import { SUPERSEDED_BY_RESCORE_NOTE, supersedePendingDecisionsLocked } from '@/lib/db/decisions';
 import { getRun } from '@/lib/db/agent-runs';
 import type { RunLookup } from './run-id.js';
 
@@ -214,18 +214,32 @@ function questionTitle(title: string): string {
   return truncateText(title.replace(/\s+/g, ' ').trim(), MAX_QUESTION_TITLE_CHARS);
 }
 
+/** The pending score decisions a rescore replaces: every score key for these artifacts. */
+function rescoreSupersede(artifactIds: readonly string[]) {
+  return { keyPrefixes: Array.from(new Set(artifactIds)).map(scoreDecisionKeyPrefix), note: SUPERSEDED_BY_RESCORE_NOTE };
+}
+
 /**
  * The decision the score lines call for: `{ id: null }` above high or with no
  * lines. An ordinary decision, not a system one: the workspace's pending cap
  * applies, and a refusal comes back as `error` for the caller to see.
+ *
+ * `supersedeArtifactIds` (a rescore): the pending score decisions for these
+ * artifacts are closed in the same transaction as the raise, under the
+ * decisions lock, so a refused raise leaves them pending. With no decision
+ * to raise, they are closed on their own.
  */
 export async function raiseScoreDecision(
   plan: SkillSavePlan,
   artifact: { id: string; title: string },
-  scoreNotes?: string
+  scoreNotes?: string,
+  supersedeArtifactIds?: readonly string[]
 ): Promise<{ id: string | null; error?: string }> {
   const route = plan.route;
-  if (!route || !plan.lines || route.outcome === 'above_high') return { id: null };
+  if (!route || !plan.lines || route.outcome === 'above_high') {
+    if (supersedeArtifactIds?.length) await supersedeScoreDecisions(supersedeArtifactIds);
+    return { id: null };
+  }
   const skill = deliverableSkillName(plan.deliverable);
   const scoreText = `${route.scaled}/${route.scale}`;
   const between = route.outcome === 'between';
@@ -246,7 +260,12 @@ export async function raiseScoreDecision(
       idempotencyKey: scoreDecisionKey(artifact.id, route.outcome),
     },
     MCP_ACTOR,
-    { serverKey: true }
+    {
+      serverKey: true,
+      // A decision closed by a rescore no longer blocks raising its key again.
+      dedupe: 'open',
+      ...(supersedeArtifactIds?.length ? { supersede: rescoreSupersede(supersedeArtifactIds) } : {}),
+    }
   );
   if (!result.ok) {
     console.error('[quiver-mcp] score decision not raised:', result.error);
@@ -256,24 +275,14 @@ export async function raiseScoreDecision(
 }
 
 /**
- * Before a rescore raises its decision: the pending score decisions for the
- * artifact, and for the version it was forked from, are marked done with a
- * note, so a stale "redraft" or "ship" question stops counting toward the
- * pending cap. The family of `keep` (the decision the rescore raises) stays.
+ * A rescore that raises no decision (it cleared the high line): the pending
+ * score decisions for the artifacts are closed under the decisions lock. A
+ * failure is logged, not returned, since the rescore itself is stored.
  */
-export async function supersedeScoreDecisions(input: {
-  artifactIds: string[];
-  keep: { artifactId: string; outcome: ScoreOutcome } | null;
-}): Promise<number> {
-  const prefixes = Array.from(new Set(input.artifactIds)).map(scoreDecisionKeyPrefix);
+export async function supersedeScoreDecisions(artifactIds: readonly string[]): Promise<number> {
   try {
-    return await supersedePendingDecisions({
-      keyPrefixes: prefixes,
-      keepKey: input.keep ? scoreDecisionKey(input.keep.artifactId, input.keep.outcome) : null,
-      note: SUPERSEDED_BY_RESCORE_NOTE,
-    });
+    return await supersedePendingDecisionsLocked({ ...rescoreSupersede(artifactIds), keepKey: null });
   } catch (err) {
-    // The rescore is already stored; a stale decision left pending is logged, not fatal.
     console.error('[quiver-mcp] earlier score decisions not superseded:', err);
     return 0;
   }

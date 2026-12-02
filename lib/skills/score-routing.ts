@@ -71,7 +71,7 @@ export function scoreDecisionKeyPrefix(artifactId: string): string {
   return `score:${artifactId}:`;
 }
 
-/** One decision per artifact and outcome: asking twice returns the first. */
+/** One open decision per artifact and outcome: asking again while it is pending or answered returns it. */
 export function scoreDecisionKey(artifactId: string, outcome: ScoreOutcome): string {
   return `${scoreDecisionKeyPrefix(artifactId)}${outcome}`;
 }

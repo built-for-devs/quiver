@@ -36,6 +36,7 @@ import {
   DecisionStateError,
   getDecision,
   type DecisionDedupe,
+  type SupersedeRequest,
 } from '@/lib/db/decisions';
 import { checkAnswer, completeSchema, newDecisionSchema, type NewDecision } from '@/lib/decisions/rules';
 import { buildDecisionKey, callerKeyError } from '@/lib/decisions/idempotency';
@@ -76,9 +77,11 @@ export async function raiseDecision(
    * idempotency key in the input, store the decision under the key Quiver
    * derives from its fields. `system`: skip the pending cap. `serverKey`:
    * the idempotency key was built by server code, so a reserved form is
-   * allowed.
+   * allowed. `dedupe`: which earlier decision with the key is returned instead
+   * of a new one (default `any_status`). `supersede`: close the pending
+   * decisions it names in the same transaction (lib/db/decisions.ts).
    */
-  options: { system?: boolean; deriveKey?: boolean; serverKey?: boolean } = {}
+  options: { system?: boolean; deriveKey?: boolean; serverKey?: boolean; dedupe?: DecisionDedupe; supersede?: SupersedeRequest } = {}
 ): Promise<Raised> {
   const parsed = newDecisionSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, status: 400, error: zodMessage(parsed.error.issues) };
@@ -89,7 +92,8 @@ export async function raiseDecision(
   try {
     const { decision, created } = await createDecision(input, actorId, {
       system: options.system === true,
-      dedupe: derive ? derivedKeyDedupe(parsed.data) : 'any_status',
+      dedupe: derive ? derivedKeyDedupe(parsed.data) : options.dedupe ?? 'any_status',
+      supersede: options.supersede,
     });
     return { ok: true, decision, created };
   } catch (err) {

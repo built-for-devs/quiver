@@ -15,7 +15,7 @@ import { checkArtifactContent, RUBRIC_ARTIFACT_TYPE } from '@/lib/artifacts/rubr
 import { outputTypeOverride, unknownOutputTypeError, unknownScoreOutputTypeError } from '@/lib/skills/output-types';
 import { artifactScoreSchema, toStoredScore } from '@/lib/artifacts/score';
 import { resolveRunId } from '../lib/run-id.js';
-import { checkUpdateShape, planRescore, planSkillSave, raiseScoreDecision, reviewWithoutScoreError, saveArtifactSkillArgs, scoreRouteBody, storedOutputType, supersedeScoreDecisions } from '../lib/skill-save.js';
+import { checkUpdateShape, planRescore, planSkillSave, raiseScoreDecision, reviewWithoutScoreError, saveArtifactSkillArgs, scoreRouteBody, storedOutputType } from '../lib/skill-save.js';
 import { text, error } from '../lib/response.js';
 import { resolveCampaignId } from '../lib/resolvers.js';
 
@@ -349,12 +349,9 @@ export function registerArtifactTools(server: McpServer) {
 
         const result = await getArtifact(targetId);
         if (!rescore) return text(JSON.stringify(result, null, 2));
-        const outcome = rescore.plan.route?.outcome;
-        await supersedeScoreDecisions({
-          artifactIds: [artifact_id, targetId],
-          keep: outcome && outcome !== 'above_high' ? { artifactId: targetId, outcome } : null,
-        });
-        const decision = await raiseScoreDecision(rescore.plan, { id: targetId, title: title ?? existing.title });
+        // The earlier score decisions for this artifact (and the version it was
+        // forked from) are closed in the same transaction as the new one.
+        const decision = await raiseScoreDecision(rescore.plan, { id: targetId, title: title ?? existing.title }, undefined, [artifact_id, targetId]);
         const scoreRoute = scoreRouteBody(rescore.plan, rescore.status ?? existing.status, decision);
         return text(JSON.stringify({ ...result, score_route: scoreRoute }, null, 2));
       } catch (err) {

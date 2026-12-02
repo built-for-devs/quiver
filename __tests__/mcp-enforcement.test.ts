@@ -19,7 +19,7 @@ const h = vi.hoisted(() => ({
   createArtifact: vi.fn(),
   getRun: vi.fn(),
   raiseDecision: vi.fn(),
-  supersedePendingDecisions: vi.fn(async () => 0),
+  supersedePendingDecisionsLocked: vi.fn(async () => 0),
 }));
 
 vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
@@ -43,7 +43,7 @@ vi.mock('@/lib/db', () => ({
 vi.mock('@/lib/db/agent-runs', () => ({ getRun: (...a: unknown[]) => h.getRun(...a), startRun: vi.fn() }));
 vi.mock('@/lib/db/decisions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/db/decisions')>()),
-  supersedePendingDecisions: (...a: unknown[]) => h.supersedePendingDecisions(...a),
+  supersedePendingDecisionsLocked: (...a: unknown[]) => h.supersedePendingDecisionsLocked(...a),
 }));
 vi.mock('@/lib/decisions/service', () => ({ raiseDecision: (...a: unknown[]) => h.raiseDecision(...a) }));
 vi.mock('../mcp/lib/resolvers.js', () => ({ resolveCampaignId: vi.fn(async () => 'campaign-1') }));
@@ -430,7 +430,7 @@ describe('score lines', () => {
     expect(h.raiseDecision).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'yes_no', artifactId: 'art_1', idempotencyKey: 'score:art_1:between', score: 6.7 }),
       'mcp',
-      { serverKey: true }
+      expect.objectContaining({ serverKey: true, dedupe: 'open' })
     );
     expect(body.score_route).toMatchObject({ outcome: 'between', decision_id: 'dec_1' });
   });
@@ -445,7 +445,7 @@ describe('score lines', () => {
         action: { skill: 'positioning-memo', params: { step: 'redraft', artifact_id: 'art_1' } },
       }),
       'mcp',
-      { serverKey: true }
+      expect.objectContaining({ serverKey: true, dedupe: 'open' })
     );
   });
 
@@ -607,7 +607,7 @@ describe('score decisions, redrafts and rescoring', () => {
 
   it('stores the decision score out of 10, as the rubrics put it', async () => {
     await call(tools(registerArtifactTools), 'save_artifact', { title: 'Memo', type: 'positioning', content: memoExample, run_id: 'run_1', score: { value: 6, max: 30 } });
-    expect(h.raiseDecision).toHaveBeenCalledWith(expect.objectContaining({ score: 2 }), 'mcp', { serverKey: true });
+    expect(h.raiseDecision).toHaveBeenCalledWith(expect.objectContaining({ score: 2 }), 'mcp', expect.objectContaining({ serverKey: true, dedupe: 'open' }));
   });
 
   it('a redraft saved within 60 seconds is saved and routed, not swallowed as a retry', async () => {
@@ -629,36 +629,46 @@ describe('score decisions, redrafts and rescoring', () => {
     h.getArtifact.mockResolvedValue(memo);
     const between = JSON.parse((await call(tools(registerArtifactTools), 'update_artifact', { artifact_id: 'art_1', score: scoreOf(20) })).text);
     expect(h.updateArtifact).toHaveBeenCalledWith('art_1', expect.objectContaining({ status: 'review' }));
-    expect(h.raiseDecision).toHaveBeenLastCalledWith(expect.objectContaining({ idempotencyKey: 'score:art_1:between' }), 'mcp', { serverKey: true });
+    expect(h.raiseDecision).toHaveBeenLastCalledWith(expect.objectContaining({ idempotencyKey: 'score:art_1:between' }), 'mcp', expect.objectContaining({ serverKey: true, dedupe: 'open' }));
     expect(between.score_route).toMatchObject({ outcome: 'between', decision_id: 'dec_1' });
 
     h.updateArtifact.mockClear();
     h.getArtifact.mockResolvedValue({ ...memo, status: 'review' });
     await call(tools(registerArtifactTools), 'update_artifact', { artifact_id: 'art_1', score: scoreOf(6) });
     expect(h.updateArtifact).toHaveBeenCalledWith('art_1', expect.objectContaining({ status: 'draft' }));
-    expect(h.raiseDecision).toHaveBeenLastCalledWith(expect.objectContaining({ idempotencyKey: 'score:art_1:below_low' }), 'mcp', { serverKey: true });
+    expect(h.raiseDecision).toHaveBeenLastCalledWith(expect.objectContaining({ idempotencyKey: 'score:art_1:below_low' }), 'mcp', expect.objectContaining({ serverKey: true, dedupe: 'open' }));
   });
 
   it('update_artifact with new content and a score routes the new version', async () => {
     h.getArtifact.mockResolvedValue(memo);
     await call(tools(registerArtifactTools), 'update_artifact', { artifact_id: 'art_1', content: memoExample + '\nMore.', score: scoreOf(20) });
     expect(h.updateArtifact).toHaveBeenCalledWith('art_v2', expect.objectContaining({ status: 'review' }));
-    expect(h.raiseDecision).toHaveBeenLastCalledWith(expect.objectContaining({ idempotencyKey: 'score:art_v2:between' }), 'mcp', { serverKey: true });
+    expect(h.raiseDecision).toHaveBeenLastCalledWith(expect.objectContaining({ idempotencyKey: 'score:art_v2:between' }), 'mcp', expect.objectContaining({ serverKey: true, dedupe: 'open' }));
   });
 
-  it('a rescore supersedes the earlier pending score decision before raising the new one', async () => {
+  it('a rescore closes the earlier score decisions in the same call that raises the new one', async () => {
     h.getArtifact.mockResolvedValue(memo);
     await call(tools(registerArtifactTools), 'update_artifact', { artifact_id: 'art_1', score: scoreOf(6) });
-    expect(h.supersedePendingDecisions).toHaveBeenCalledWith(
-      expect.objectContaining({ keyPrefixes: ['score:art_1:'], keepKey: 'score:art_1:below_low' })
+    expect(h.raiseDecision).toHaveBeenLastCalledWith(
+      expect.objectContaining({ idempotencyKey: 'score:art_1:below_low' }),
+      'mcp',
+      expect.objectContaining({ dedupe: 'open', supersede: expect.objectContaining({ keyPrefixes: ['score:art_1:'] }) })
     );
-    expect(h.supersedePendingDecisions.mock.invocationCallOrder[0]).toBeLessThan(h.raiseDecision.mock.invocationCallOrder[0]);
+    expect(h.supersedePendingDecisionsLocked).not.toHaveBeenCalled();
+  });
 
-    h.supersedePendingDecisions.mockClear();
+  it('a rescore that clears the high line closes the earlier score decisions on its own, for both versions', async () => {
+    h.getArtifact.mockResolvedValue(memo);
     await call(tools(registerArtifactTools), 'update_artifact', { artifact_id: 'art_1', content: memoExample + '\nMore.', score: scoreOf(29) });
-    expect(h.supersedePendingDecisions).toHaveBeenCalledWith(
+    expect(h.raiseDecision).not.toHaveBeenCalled();
+    expect(h.supersedePendingDecisionsLocked).toHaveBeenCalledWith(
       expect.objectContaining({ keyPrefixes: ['score:art_1:', 'score:art_v2:'], keepKey: null })
     );
+  });
+
+  it('a save, not a rescore, closes nothing', async () => {
+    await call(tools(registerArtifactTools), 'save_artifact', { title: 'Memo', type: 'positioning', content: memoExample, run_id: 'run_1', score: { value: 6, max: 30 } });
+    expect(h.raiseDecision.mock.calls[0][2]).not.toHaveProperty('supersede');
   });
 
   it('a rescore never moves an approved or live artifact back', async () => {
