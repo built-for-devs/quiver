@@ -95,6 +95,12 @@ const EXPECTED_TOOLS = [
   'delete_content',
   // Rubric tools (1)
   'get_rubric',
+  // Decision tools (5)
+  'create_decision',
+  'list_decisions',
+  'get_decision',
+  'answer_decision',
+  'complete_decision',
 ] as const;
 
 describe('MCP tool registration', () => {

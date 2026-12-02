@@ -23,6 +23,7 @@ import { registerWorkspaceTools } from '../tools/workspace.js';
 import { registerResearchTools } from '../tools/research.js';
 import { registerContentTools } from '../tools/content.js';
 import { registerRubricTools } from '../tools/rubrics.js';
+import { registerDecisionTools } from '../tools/decisions.js';
 
 export function registerAllTools(server: McpServer): void {
   registerContextTools(server);
@@ -34,4 +35,5 @@ export function registerAllTools(server: McpServer): void {
   registerResearchTools(server);
   registerContentTools(server);
   registerRubricTools(server);
+  registerDecisionTools(server);
 }

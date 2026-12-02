@@ -52,6 +52,9 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   'get_content_metrics',
   // Rubrics
   'get_rubric',
+  // Decisions
+  'list_decisions',
+  'get_decision',
 ]);
 
 type RegisterFn = (name: string, ...rest: unknown[]) => RegisteredTool;

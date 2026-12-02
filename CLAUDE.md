@@ -134,6 +134,13 @@ Do not pause for: UI components, API routes, lib utilities, types, bug fixes, de
 - `get_rubric` selects by output type: the audience-specific rubric, then one with no audience, then any other; the newest wins a tie. Archived rubrics are never selected.
 - A rubric score lives on `Artifact.score` (`lib/artifacts/score.ts`). `update_artifact` with only `score` writes it in place; with new content, the score belongs to the new version.
 
+### Decision layer decisions
+
+- Rules are in `lib/decisions/rules.ts` and keys in `lib/decisions/idempotency.ts`; `lib/db/decisions.ts` is the only writer of `decisions`, and `lib/decisions/service.ts` is the only sequence callers use. MCP tools map arguments onto the service and never re-validate.
+- A derived key is `auto:<hash>`; a caller's key may not start with `auto:` or contain `#` (`callerKeyError`), whoever the caller. A derived key dedupes against open decisions only, and a new decision in the same family is stored as `<key>#<n>`.
+- The pending cap (`PENDING_DECISION_CAP`, 200) is counted under the advisory lock in `lib/db/workspace-lock.ts`, so two creates at the cap cannot both pass. `raiseSystemDecision` skips the cap and is for server code only; nothing read from tool input can set it.
+- `lib/db/workspace-lock.ts` is the documented raw SQL edge case: `pg_advisory_xact_lock(hashtext(name))` inside a Prisma interactive transaction.
+
 ### Dark mode decisions
 
 - Tailwind dark mode is class-based (`darkMode: ['class']`).
@@ -143,7 +150,7 @@ Do not pause for: UI components, API routes, lib utilities, types, bug fixes, de
 
 ## MCP server quick reference
 
-- Tool groups registered in both stdio and HTTP MCP servers: context, campaign, artifact, session, performance, workspace, research, content, rubric. Both servers register them through `registerAllTools` in `mcp/lib/register-tools.ts`; add a new group there, not in either entrypoint.
+- Tool groups registered in both stdio and HTTP MCP servers: context, campaign, artifact, session, performance, workspace, research, content, rubric, decision. Both servers register them through `registerAllTools` in `mcp/lib/register-tools.ts`; add a new group there, not in either entrypoint.
 - Stdio entrypoint: `mcp/index.ts`.
 - HTTP entrypoint: `app/api/mcp/route.ts`.
 - Build command for stdio server artifact: `cd mcp && npm install && npx prisma generate && npm run build`.
