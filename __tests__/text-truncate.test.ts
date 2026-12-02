@@ -34,4 +34,15 @@ describe('truncateText', () => {
   it('takes another ellipsis, or none', () => {
     expect(truncateText('abcdefghij', 5, '')).toBe('abcde');
   });
+
+  it('never returns more than max, even when the ellipsis is longer than max', () => {
+    expect(truncateText('abcdefghij', 2, '...')).toBe('ab');
+    expect(truncateText('abcdefghij', 0)).toBe('');
+    expect(truncateText('😀😀😀', 3, '[more]')).toBe('😀');
+    for (let max = 0; max < 8; max++) {
+      for (const ellipsis of ['', '…', '...', ' [truncated]']) {
+        expect(truncateText('abcdefghijklmnop', max, ellipsis).length, `${max} ${ellipsis}`).toBeLessThanOrEqual(max);
+      }
+    }
+  });
 });
