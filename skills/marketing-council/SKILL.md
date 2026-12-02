@@ -8,7 +8,7 @@ metadata:
   artemis-pulls: "research, competitors, artifacts"
   artemis-writes: "artifact, decision"
   artemis-adapters: "none"
-  artemis-output-type: "council-session"
+  artemis-output-type: "council-session, council-advisor"
   artemis-public: "false"
   artemis-decision: "pick_one"
   artemis-source: "coreyhaines31/marketingskills skills/marketing-council @2bf95ed"
@@ -39,7 +39,7 @@ Where this skill's method mentions `.agents/product-marketing.md` or product mar
    2. **The stakes.** What happens if this goes well or badly, and what has already been tried.
    3. **Session mode.** Quick take, council session or full council (see below). Default: council session.
 
-Where the method says to save a custom advisor to `.agents/advisors/<name>.md`, save it as a Quiver artifact instead (see Output) and read it back with `list_artifacts`. Never write a local file.
+A custom advisor is a Quiver artifact (see Output and Adding a Custom Advisor), read back with `list_artifacts`. Never write a local file, including where `references/advisor-template.md` mentions `.agents/advisors/`.
 
 ## Session Modes
 
@@ -123,14 +123,14 @@ Fold findings into the takes with citations ("In a 2023 interview on X, Dunford 
 
 ## Output
 
-- **Deliverable.** Follows `references/council-session-template.md`: the simulation notice, the question, the seated bench with the reason for the dissenter, one take per advisor, the disagreement map and the chair's synthesis. Match the specificity of `references/example-corvid-ci.md`, not its bench, lengths or numbers. A quick take uses the title block, the notice, the seated line and one take, and leaves out the map and the synthesis.
-- **Becomes.** One artifact: `save_artifact(type: "other", title: "Council session: <question> <YYYY-MM-DD>", skill_used: "artemis:marketing-council", tags: ["artemis", "marketing-council", "<audience slug>"])`. A same-day rerun on the same question is `update_artifact`. A custom advisor is its own artifact: `save_artifact(type: "other", title: "Advisor: <name>", content: <dossier following references/advisor-template.md>, skill_used: "artemis:marketing-council", tags: ["artemis", "advisor", "<kebab-name>"])`, filled from the positions the person supplies, never invented.
-- **Score.** Against the `council-session` rubric, routed by conventions section 6. A fabricated quote, or an invented opinion about the person's own company, is an automatic low. A quick take is scored on the dimensions that apply and the others are marked not applicable.
+- **Deliverable.** Follows `references/council-session-template.md`: the simulation notice, the question, the seated bench with the reason for the dissenter, one take per advisor, the disagreement map and the chair's synthesis. A custom advisor's dossier follows `references/council-advisor-template.md`, the specified form of `references/advisor-template.md`. Match the specificity of `references/example-corvid-ci.md` (session) and `references/example-advisor-maria.md` (advisor), not their benches, lengths or numbers. A quick take uses the title block, the notice, the seated line and one take, and leaves out the map and the synthesis.
+- **Becomes.** One artifact: `save_artifact(type: "other", title: "Council session: <question> <YYYY-MM-DD>", output_type: "council-session", skill_used: "artemis:marketing-council", tags: ["artemis", "marketing-council", "<audience slug>"])`. A same-day rerun on the same question is `update_artifact` with `output_type: "council-session"`. A custom advisor is its own artifact: `save_artifact(type: "other", title: "Advisor: <name>", content: <dossier following references/council-advisor-template.md>, output_type: "council-advisor", skill_used: "artemis:marketing-council", tags: ["artemis", "advisor", "<kebab-name>"])`, filled from the positions the person supplies, never invented.
+- **Score.** A session against the `council-session` rubric and a custom advisor's dossier against the `council-advisor` rubric, each routed by conventions section 6. A fabricated quote, or an invented opinion about the person's own company, is an automatic low. A quick take is scored on the dimensions that apply and the others are marked not applicable.
 - **Ends with.** In a council session or full council, one `pick_one` decision: "Which direction should <company> take on <the question>?", `options` being the two to four directions the disagreement map separates, `recommend` being the chair's direction, with the score, the biggest reason and the evidence link (the research entry or metric the chair relied on). The chosen option names its handoff skill. A quick take ends with no decision.
 
 ## Adding a Custom Advisor
 
-Users can extend the bench ("add my own advisor"). Create a dossier following the structure in [references/advisor-template.md](references/advisor-template.md) — the same fields as the built-in advisors (lens, frameworks, documented positions with sources, signature questions, best-for/blind spots, voice notes, key works). For non-famous advisors (the user's old boss, an internal exec), have the user supply the positions; do not invent them. Save to `.agents/advisors/<name>.md` in the user's project so it persists and never collides with repo updates.
+Users can extend the bench ("add my own advisor"). Fill a dossier in the sections of [references/council-advisor-template.md](references/council-advisor-template.md), the same fields as the built-in advisors: lens, frameworks, documented positions with sources, signature questions, best for and blind spots, voice notes, key works. For non-famous advisors (the user's old boss, an internal exec), have the user supply the positions; do not invent them. Save it as a Quiver artifact with `output_type: "council-advisor"`, as Output shows, and read it back with `list_artifacts` (tagged `advisor`) when seating the advisor. Write no local file.
 
 ## Anti-Patterns
 

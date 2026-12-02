@@ -1,12 +1,12 @@
 # Roadmap update template
 
-The skeleton every run of `roadmap-comms` fills. Sections 1 and 2 are public and are saved as two content records. Sections 3 and 4 are internal and are saved as an artifact. Each section has four parts: **Purpose** (who reads it and what they do with it), **Length** (a word range), **Structure** (headings and tables, columns named, in order) and **Voice notes** (what the section must and must not do).
+The public skeleton every run of `roadmap-comms` fills, output type `roadmap-update`. Section 1 is saved as the post and section 2 as the page, each its own content record. The held-back list and the evidence table are not part of this template: they follow `roadmap-comms-internal-template.md` and are saved as their own artifact. Each section has four parts: **Purpose** (who reads it and what they do with it), **Length** (a word range), **Structure** (headings and tables, columns named, in order) and **Voice notes** (what the section must and must not do).
 
 ## Title block
 
 - **Purpose:** tells the approver the period, the audience and what is in the update.
 - **Length:** 20 to 50 words.
-- **Structure:** `# Roadmap update: <period>`, then one line: audience slug, items shipped, items featured, items on the roadmap page, owner, Quiver content and artifact links.
+- **Structure:** `# Roadmap update: <period>`, then one line: audience slug, items shipped, items featured, items on the roadmap page, owner, and the Quiver links of the two content records and the evidence artifact.
 - **Voice notes:** no tagline, no adjectives.
 
 ## 1. Post: you asked, we built
@@ -35,29 +35,6 @@ The skeleton every run of `roadmap-comms` fills. Sections 1 and 2 are public and
   | Item | Previous status | New status | Date |
   |---|---|---|---|
 - **Voice notes:** present tense, no "will", no dates unless the owner supplied them, a reason on every Not planned item.
-
-## 3. Held back (internal)
-
-- **Purpose:** shows the approver what was left out and why.
-- **Length:** 0 to 200 words.
-- **Structure:** a table:
-
-  | Item | Record | Reason held | What would release it |
-  |---|---|---|---|
-
-  Reasons are one of: no verified release, developers not told, security wording missing, credit missing, no public mark, no reason for Not planned.
-- **Voice notes:** one line per item; omit the section when nothing was held back.
-
-## 4. Evidence (internal)
-
-- **Purpose:** lets the approver check every claim in sections 1 and 2.
-- **Length:** 60 to 300 words across the table.
-- **Structure:** a table, one row per item in the public pieces:
-
-  | Item | Status | Record ids | Release tag and link | Voices | Public mark (who, date) | Reply posted |
-  |---|---|---|---|---|---|---|
-
-- **Voice notes:** every cell filled or "not applicable"; a stale status (unchanged through two updates) is marked for the owner.
 
 ## Open decisions
 

@@ -69,5 +69,5 @@ The skeleton every watch-video summary fills. Each section has four parts: **Pur
 
 - **Purpose:** the full words for search and citation.
 - **Length:** the transcript.
-- **Structure:** cleaned paragraphs; over 100,000 characters it is a separate artifact linked here.
+- **Structure:** cleaned paragraphs; over 100,000 characters it is its own artifact (output type `video-transcript`, `video-transcript-template.md`) and this section holds its link.
 - **Voice notes:** no edits beyond caption cleanup.

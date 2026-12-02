@@ -1,2 +1,2 @@
-b71f09fe447bd853d8967c04800195767455bbc7 is a bootstrap pin: it has no artemis release record (releases/b71f09fe447bd853d8967c04800195767455bbc7.json) and was pinned with --bootstrap.
+f54d0b7af05df6cfe758e59bdd7c6f690abfb8d8 is Artemis v0.2.0 (tag v0.2.0), pinned with --bootstrap: it has no artemis release record (releases/f54d0b7af05df6cfe758e59bdd7c6f690abfb8d8.json).
 Pinning a sha that `artemis release` checked and `artemis approve` approved removes this file.

@@ -1,6 +1,6 @@
 # Example: Comparison page for Quillbase
 
-> Match its specificity (owners named, skipped options with reasons, open decisions listed), not its channel mix, lengths or numbers.
+> The page, output type `comparison-page`. Flagpost's competitor data for the same run is its own artifact, shown in `example-flagpost-data.md`. Match its specificity (owners named, skipped options with reasons, open decisions listed), not its channel mix, lengths or numbers.
 
 Fictional workspace: Quillbase, a feature flag service for backend teams at Series A and B companies. Competitor: Flagpost, a hosted flag service.
 
@@ -73,22 +73,18 @@ No switcher quote is in Quiver for this page; the section carries none.
 | Server round trip per evaluation | 3 | flagpost.example/docs/evaluation | 2026-11-22 | observed |
 | Audit log below Enterprise | 4 | flagpost.example/pricing | 2026-11-22 | not observed; hypothesis |
 
-## 8. Competitor data
-
-Flagpost: positioning "flags for every team"; audience product and engineering; tiers Free, Team, Enterprise; strengths dashboard, approvals; weaknesses per-seat pricing, evaluation latency per docs; best for mixed teams; not ideal for latency-bound services. Each line carries source and date in the saved data artifact.
-
-## 9. Page set plan
+## 8. Page set plan
 
 | Page | Format | Target keyword | Search volume | Priority | Internal links to |
 |---|---|---|---|---|---|
 | /compare/flagpost | you vs | flagpost alternative | not collected (`treg` not connected) | 1 | /pricing, /docs/migrate |
 | /compare/flagpost-alternatives | plural | flagpost alternatives | not collected | 2 | /compare/flagpost |
 
-## 10. FAQ and CTA
+## 9. FAQ and CTA
 
 Does Quillbase import Flagpost flags? Yes, through the CLI export import described in section 6. Does Quillbase have approval flows? No. CTA: "Import your Flagpost flags".
 
-## 10b. Monetization
+## 9b. Monetization
 
 Not applicable: Quillbase publishes this page about its own product, so it carries no affiliate links.
 

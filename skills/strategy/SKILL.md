@@ -7,7 +7,7 @@ metadata:
   artemis-pulls: "research, competitors, performance, campaigns"
   artemis-writes: "artifact, context-proposal, task, decision"
   artemis-adapters: "analytics (optional)"
-  artemis-output-type: "strategy"
+  artemis-output-type: "strategy, strategy-playbook"
   artemis-public: "false"
   artemis-decision: "yes_no"
 ---
@@ -24,7 +24,7 @@ Strategy here is a short document that names the objectives, the measures that s
 2. **Lists.** `list_research_entries` for the last period's themes; `list_competitors`; `get_performance_log` for what past work produced; `list_campaigns` for what is running; `list_artifacts` filtered to the tag `strategy` for the previous strategy and its measures; `get_metrics` for baselines and the slugs already recorded.
 3. **Adapter.** The workspace's `analytics` adapter (optional): baselines for any measure `get_metrics` does not hold. Without it, baselines come from the metrics already recorded and the performance log, and a measure with neither says "baseline to establish" in the output's coverage line.
 4. **Memory.** `recall(query: <the task>, scope: "me")` and `recall(query: <the task>, scope: "workspace")` when the memory tools exist.
-5. **Rubric.** `get_rubric(output_type: "strategy")`; else offer `references/strategy-rubric.md` (conventions, section 5).
+5. **Rubrics.** `get_rubric(output_type: "strategy")` and `get_rubric(output_type: "strategy-playbook")`; else offer `references/strategy-rubric.md` or `references/strategy-playbook-rubric.md` (conventions, section 5).
 6. **Questions.** Ask only what Quiver does not answer: the company stage (pre-PMF, Series A, Series B+, enterprise), the period the strategy covers, the team's capacity in people and hours, and any objective the person has already set. Confirm everything else in one line: "Context says the audience is backend leads at Series A companies and last period's strategy set three measures. Still right?"
 
 ## Method
@@ -37,16 +37,16 @@ Load `references/method.md` for the stage failure modes, the objective format an
 4. **Pick the bets.** Three to five. Each is a hypothesis: if we do X for audience Y, measure Z moves by W. It is tied to one key result, has an owner, a cost in hours or money, and a kill criterion: the reading that stops the bet. At most two bets are new; the rest continue or adjust earlier ones. Bets that cost money are marked "needs approval".
 5. **Write what the team is not doing.** Every considered and rejected option with the reason (capacity, stage, no evidence). Include channels the competitors use that this team skips.
 6. **Set the review rhythm.** Which skill reports which measure, and where: `daily-review` against each metric's usual range, `weekly-report` against the key results, `leadership-report` against the objectives.
-7. **Write the playbook** as a second artifact, using the rules in `references/method.md`: tactics by journey stage, each with the condition for using it and the skill that does it. Evergreen means no dates, no campaign names and no numbers that belong to this period.
+7. **Write the playbook** as its own artifact, following `references/strategy-playbook-template.md` and the rules in `references/method.md`: tactics by journey stage, each with the condition for using it and the skill that does it. Evergreen means no dates, no campaign names and no numbers that belong to this period.
 8. **Propose context.** The bets become hypotheses in `activeHypotheses`. In a session: `get_context` again, then `propose_context_update` with the complete proposed value, no repeats of existing items, and a rationale that cites the research entries and metrics. In the agent, which cannot propose: `save_research_entry` with the proposed wording, titled `Context proposal: <field>` (research entries have no tags), and the decision below carries it. The measures live in the strategy artifact; the artifact is where `weekly-report` finds them.
 9. **Score and decide.**
 
 ## Output
 
-- **Deliverable.** Follows `references/strategy-template.md`, every section in order and within its word range, as two artifacts: the strategy and the playbook. Match the specificity of `references/example-fieldnote.md`, not its lengths, measures or numbers.
-- **Becomes.** `save_artifact(type: "other", title: "Strategy: <subject> <YYYY-MM-DD>", skill_used: "artemis:strategy", tags: ["artemis", "strategy", "<audience slug>"])` and `save_artifact(type: "other", title: "Playbook: <subject> <YYYY-MM-DD>", skill_used: "artemis:strategy", tags: ["artemis", "playbook", "<audience slug>"])`. A same-day rerun uses `update_artifact` on each. A context proposal as in method step 8.
-- **Score.** Against the rubric, covering both artifacts, routed by conventions section 6.
-- **Ends with.** One `yes_no` decision: "Adopt this strategy as drafted and propose the bets to context?", with the score, the biggest reason and the evidence link (the metric or research entry behind the main objective). Action: `{ "skill": "strategy", "params": { "mode": "adopt", "artifact_id": "<strategy artifact id>" } }`.
+- **Deliverables.** Two artifacts, each with its own template, every section in order and within its word range: the strategy follows `references/strategy-template.md` and the playbook follows `references/strategy-playbook-template.md`. Match the specificity of `references/example-fieldnote.md` (strategy) and `references/example-fieldnote-playbook.md` (playbook), not their lengths, measures or numbers.
+- **Becomes.** Two artifacts, each with its own output type so Quiver checks it against its own template: `save_artifact(type: "other", title: "Strategy: <subject> <YYYY-MM-DD>", output_type: "strategy", skill_used: "artemis:strategy", tags: ["artemis", "strategy", "<audience slug>"])` and `save_artifact(type: "other", title: "Playbook: <subject> <YYYY-MM-DD>", output_type: "strategy-playbook", skill_used: "artemis:strategy", tags: ["artemis", "playbook", "<audience slug>"])`. A same-day rerun uses `update_artifact` on each, for the strategy with `output_type: "strategy"` and for the playbook with `output_type: "strategy-playbook"`. A context proposal as in method step 8.
+- **Score.** The strategy against the `strategy` rubric and the playbook against the `strategy-playbook` rubric, each routed by conventions section 6. An artifact below its `low` line, the strategy or the playbook alone, is redrafted once against its lowest dimensions and rescored; the other is left as it is. After that the conventions section 6 score decision applies to the pair, and it is the adopt decision below.
+- **Ends with.** One `yes_no` decision: "Adopt this strategy as drafted and propose the bets to context?", with the score (the lower of the strategy and playbook scores, out of 10, after any redraft), a reason that names the weaker artifact and its biggest gap, and the evidence link (the metric or research entry behind the main objective). Action: `{ "skill": "strategy", "params": { "mode": "adopt", "artifact_id": "<strategy artifact id>" } }`.
 
 ### Adopt mode
 

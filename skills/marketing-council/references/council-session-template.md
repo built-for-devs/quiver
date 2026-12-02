@@ -55,7 +55,7 @@ The skeleton every council session fills. Each section has four parts: **Purpose
   | Conflict | Advisor A says | Advisor B says | The underlying trade-off | What would settle it |
   |---|---|---|---|---|
 
-- **Voice notes:** each conflict is genuine and stated in each advisor's strongest form. The "settle it" cell names a test, a metric or a research entry, never "more thinking".
+- **Voice notes:** each conflict is genuine and stated in each advisor's strongest form. The "settle it" cell names a test, a metric or a research entry, never "more thinking". Leave the section out in a quick take, which seats one advisor.
 
 ## 5. Chair's synthesis
 
@@ -67,7 +67,7 @@ The skeleton every council session fills. Each section has four parts: **Purpose
   |---|---|---|
 
   followed by `**Tripwire:**` (which advisor's warning to monitor and the signal that triggers it).
-- **Voice notes:** the recommendation names the options the decision chooses between. The council decides direction; it does not write the copy or the offer.
+- **Voice notes:** the recommendation names the options the decision chooses between. The council decides direction; it does not write the copy or the offer. Leave the section out in a quick take.
 
 ## Open decisions
 

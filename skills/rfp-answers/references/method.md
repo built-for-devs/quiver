@@ -4,7 +4,7 @@ Loaded when a step in `SKILL.md` needs the working rules.
 
 ## The answer bank
 
-A markdown table in one artifact tagged `rfp-answer-bank`. One row per answer.
+A markdown table in one artifact tagged `rfp-answer-bank`, output type `rfp-answer-bank`, following `rfp-answer-bank-template.md`. One row per answer.
 
 | Column | Holds |
 |---|---|

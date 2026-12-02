@@ -10,7 +10,7 @@ low: 5
 
 Shipped default. A workspace saves this with `/artemis:rubric` and edits it from there. The saved copy in Quiver wins over this file.
 
-Score each dimension 0 to 5 from the deliverable alone (the strategy and the playbook together). Add up the total. For routing, the score out of 10 is `total / max * 10`, compared against `high` and `low` above. Then write the shape paragraph.
+Scores the strategy artifact (`strategy-template.md`). The playbook beside it has its own rubric, `strategy-playbook-rubric.md`. Score each dimension 0 to 5 from the strategy alone. Add up the total. For routing, the score out of 10 is `total / max * 10`, compared against `high` and `low` above. Then write the shape paragraph.
 
 ## Dimensions
 
@@ -80,20 +80,9 @@ Score each dimension 0 to 5 from the deliverable alone (the strategy and the pla
 
 **Maps to:** Retention.
 
-### 7. Playbook is evergreen and stage-matched
-**What's scored:** tactics by journey stage with conditions and skills, no dates or campaign names, no tactic that fails at this stage.
-
-**Score guide:**
-- 0 = this period's campaigns
-- 2 = tactics listed without conditions
-- 4 = conditions and skills given, some dated items
-- 5 = conditions, skills and evidence for every tactic, no dates, at most four per stage
-
-**Maps to:** Cross-cutting.
-
 ## Total
 
-7 dimensions, 35 points.
+6 dimensions, 30 points.
 
 ## Sure yes
 
@@ -113,4 +102,4 @@ Any one of these present means the output is an automatic low:
 
 ## Shape
 
-Write two to four sentences naming where the strengths and the gaps cluster (for example, "strong on bets, weak on baselines"), and which one dimension to fix first.
+Write two to four sentences naming where the strengths and the gaps cluster (for example, "strong on bets, weak on baselines"), and the one dimension to fix.
