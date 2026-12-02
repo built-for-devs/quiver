@@ -12,10 +12,18 @@
  * Auth: DATABASE_URL environment variable (same as main app)
  */
 
+// First: sets QUIVER_SKILLS_DIR before the skill catalog module reads it.
+import { catalogStartupError } from './lib/stdio-skills-dir.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 
 import { registerAllTools } from './lib/register-tools.js';
+
+const catalogError = catalogStartupError(process.env.QUIVER_SKILLS_DIR ?? '');
+if (catalogError) {
+  console.error(catalogError);
+  process.exit(1);
+}
 
 const server = new McpServer({
   name: 'quiver',

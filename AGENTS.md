@@ -167,6 +167,13 @@ Do not pause for: UI components, API routes, lib utilities, types, bug fixes, de
 - Only `host: "runner"` takes a job's lock and can be refused (`hostTakesLock`). `claude-app` and `scheduled` runs hold no lock, never block a runner run, and never count as its "already ran today".
 - The lock-expired decision is raised by `startRun` itself as a system decision (exempt from the pending cap), after the lock's transaction commits; a failure to raise it never fails the start.
 
+### Artemis skill tool decisions
+
+- `lib/skills/catalog.ts` indexes the vendored catalog once per process; `lib/skills/skill-payload.ts` builds the `list_skills` rows and the `get_skill` payload and is pure; `mcp/tools/skills.ts` wires the tools, one prompt per skill and the `artemis://` resources.
+- The conventions text goes above every skill body, every time. The workspace's rubric artifact for the output type wins over the shipped rubric file.
+- `quiver_tools` is the skill's `artemis-quiver-tools` metadata when present, else every Quiver tool named in SKILL.md in backticks or as a call; the list is filtered to the tools the caller's role can call (`canCallTool`). `quiverToolNames()` in `mcp/lib/register-tools.ts` records every tool name on a stub.
+- A prompt's `audience` is checked to be a slug before it is put into the prompt text.
+
 ### Dark mode decisions
 
 - Tailwind dark mode is class-based (`darkMode: ['class']`).
@@ -176,7 +183,7 @@ Do not pause for: UI components, API routes, lib utilities, types, bug fixes, de
 
 ## MCP server quick reference
 
-- Tool groups registered in both stdio and HTTP MCP servers: context, campaign, artifact, session, performance, workspace, research, content, rubric, decision, integrations, run state. Both servers register them through `registerAllTools` in `mcp/lib/register-tools.ts`; add a new group there, not in either entrypoint.
+- Tool groups registered in both stdio and HTTP MCP servers: context, campaign, artifact, session, performance, workspace, research, content, rubric, decision, integrations, run state, Artemis skills. Both servers register them through `registerAllTools` in `mcp/lib/register-tools.ts`; add a new group there, not in either entrypoint.
 - Stdio entrypoint: `mcp/index.ts`.
 - HTTP entrypoint: `app/api/mcp/route.ts`.
 - Build command for stdio server artifact: `cd mcp && npm install && npx prisma generate && npm run build`.

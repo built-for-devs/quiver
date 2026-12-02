@@ -36,7 +36,7 @@ import { safeErrorMessage } from '@/lib/utils';
 // to keep the stdio build separate), but tsc resolves explicit imports even
 // across the exclude boundary, and Next.js webpack follows the same path.
 import { registerAllTools } from '@/mcp/lib/register-tools';
-import { READ_ONLY_TOOLS, restrictToolRegistration } from '@/mcp/lib/read-only-tools';
+import { READ_ONLY_TOOLS, restrictToolRegistration, type McpRole } from '@/mcp/lib/read-only-tools';
 import { timingSafeEqual } from 'node:crypto';
 
 // Prisma requires the Node.js runtime (no Edge runtime support).
@@ -44,9 +44,6 @@ export const runtime = 'nodejs';
 
 // Adjust to match your Vercel plan: 60 s (Hobby) or up to 300 s (Pro).
 export const maxDuration = 60;
-
-/** What an authenticated caller may do. */
-type McpRole = 'full' | 'readonly';
 
 /**
  * Build a fresh McpServer. A full caller gets every Quiver tool; a read-only
@@ -56,7 +53,7 @@ function createMcpServer(role: McpRole): McpServer {
   const server = new McpServer({ name: 'quiver', version: '1.0.0' });
   if (role === 'readonly') restrictToolRegistration(server, READ_ONLY_TOOLS);
 
-  registerAllTools(server);
+  registerAllTools(server, role);
 
   return server;
 }

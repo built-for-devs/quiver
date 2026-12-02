@@ -159,7 +159,7 @@ Build the server from the repository root:
 ```bash
 npm ci               # repository root first
 cd mcp
-npm install          # mcp/ has no lockfile on main
+npm ci               # mcp/ has its own lockfile
 npm run build        # runs prisma generate itself
 ```
 
@@ -179,7 +179,7 @@ Point Claude Desktop, Cursor or another stdio MCP client at the absolute path to
 }
 ```
 
-Treat the database connection string as a credential.
+Treat the database connection string as a credential. The skill tools (`list_skills`, `get_skill`) read the vendored Artemis catalog from the `skills/` directory of the same checkout, found relative to `mcp/dist/index.js`, so the client can start the server from any directory. To use a catalog somewhere else, set `QUIVER_SKILLS_DIR` to its absolute path. If the catalog has no `conventions/SKILL.md`, the server exits at startup and says which path it checked.
 
 ### Remote HTTP endpoint
 
