@@ -47,6 +47,16 @@ beforeEach(() => {
   vi.mocked(getInstalledSkillByName).mockResolvedValue(null);
 });
 
+describe('assembleSystemPrompt skill frameworks', () => {
+  it('tells the model, before the skills, that this session has no Quiver tools', async () => {
+    const { systemPrompt } = await assembleSystemPrompt({ mode: 'feedback' });
+    const note = systemPrompt.indexOf('This session has no tools');
+    expect(note).toBeGreaterThan(-1);
+    expect(note).toBeLessThan(systemPrompt.indexOf('## Skill: customer-research'));
+    expect(systemPrompt).toMatch(/produce the deliverable in your reply/);
+  });
+});
+
 describe('assembleSystemPrompt extra skills', () => {
   it('does not change skill content when extras is empty', async () => {
     const result = await assembleSystemPrompt({ mode: 'feedback' });

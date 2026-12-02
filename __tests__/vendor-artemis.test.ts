@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -81,6 +81,26 @@ describe('parseArgs', () => {
   });
 });
 
+describe('layoutCatalog refuses anything but directories and regular files', () => {
+  it.each([
+    ['a symlinked file in a skill', () => symlinkSync('/etc/hosts', join(checkout, 'skills', 'positioning-memo', 'references', 'hosts.md'))],
+    ['a symlinked skill directory', () => symlinkSync(join(checkout, 'skills', 'positioning-memo'), join(checkout, 'skills', 'linked'))],
+    ['a symlinked adapter file', () => symlinkSync('/etc/hosts', join(checkout, 'adapters', 'crm-hubspot', 'notes.md'))],
+    ['a symlinked licence', () => symlinkSync('/etc/hosts', join(checkout, 'LICENSE.extra'))],
+  ])('%s, before /skills is touched', (_label, plant) => {
+    plant();
+    expect(() => layoutCatalog(checkout, dest, SHA)).toThrow(/not a regular file or directory/);
+    expect(existsSync(join(dest, 'old-skill', 'SKILL.md'))).toBe(true);
+  });
+
+  it('names the bootstrap pin without timing words', () => {
+    layoutCatalog(checkout, dest, SHA, { bootstrap: true });
+    const note = readFileSync(join(dest, BOOTSTRAP_FILE), 'utf8');
+    expect(note).toContain(`${SHA} is a bootstrap pin`);
+    expect(note).not.toMatch(/\bwhen it was\b|\bhad no\b/);
+  });
+});
+
 describe('layoutCatalog', () => {
   it('replaces /skills with the catalog skills, adapters under _adapters, licences and the pin', () => {
     const summary = layoutCatalog(checkout, dest, SHA);
@@ -109,7 +129,7 @@ describe('layoutCatalog', () => {
   it('marks a bootstrap pin beside PINNED_VERSION, which stays one bare sha', () => {
     layoutCatalog(checkout, dest, SHA, { bootstrap: true });
     expect(readFileSync(join(dest, 'PINNED_VERSION'), 'utf8')).toBe(`${SHA}\n`);
-    expect(readFileSync(join(dest, BOOTSTRAP_FILE), 'utf8')).toMatch(new RegExp(`${SHA}[\\s\\S]*no release record`));
+    expect(readFileSync(join(dest, BOOTSTRAP_FILE), 'utf8')).toMatch(new RegExp(`${SHA}[\\s\\S]*no artemis release record`));
   });
 
   it('leaves no backup or staging directory behind', () => {

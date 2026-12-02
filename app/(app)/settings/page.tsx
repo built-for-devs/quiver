@@ -150,7 +150,6 @@ export default function SettingsPage() {
   // Remove member
   const [removeBusy, setRemoveBusy] = useState<string | null>(null);
 
-  // Skills update
 
   // Installed skills
   const [installedSkills, setInstalledSkills] = useState<InstalledSkillRecord[]>([]);

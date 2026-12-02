@@ -50,6 +50,9 @@
  * Edge cases:
  *   - A checkout without skills/conventions/SKILL.md is not the catalog and is
  *     refused before /skills is touched.
+ *   - So is one holding anything but directories and regular files (a
+ *     symlink, a FIFO, a device) in what would be copied: a symlink could
+ *     otherwise pull a file from outside the checkout into /skills.
  *   - The new tree is built in a sibling temp directory. Only when it is
  *     complete is the old /skills renamed to a backup, the new tree renamed
  *     into place and the backup deleted; if moving the new tree in fails,
@@ -61,7 +64,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -111,6 +114,19 @@ export function checkoutGit(dir) {
     files: (path) => orNull(() => run(['ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', path]).split('\0').filter(Boolean)),
     show: (path) => orNull(() => run(['show', `HEAD:${path}`])),
   };
+}
+
+/**
+ * Throws when `path`, or anything under it, is not a directory or a regular
+ * file. lstat, so a symlink is seen as itself, never followed.
+ */
+export function assertRegularTree(path) {
+  const stat = lstatSync(path);
+  if (stat.isDirectory()) {
+    for (const entry of readdirSync(path)) assertRegularTree(join(path, entry));
+    return;
+  }
+  if (!stat.isFile()) throw new Error(`${path} is not a regular file or directory (a symlink or special file); refusing to vendor it.`);
 }
 
 /** Copy filter: everything except EXCLUDED_DIRS directories, at any depth. */
@@ -169,6 +185,12 @@ export function layoutCatalog(checkoutDir, skillsDir, sha, options = {}) {
     throw new Error(`${checkoutDir} is not the Artemis catalog: skills/conventions/SKILL.md is missing.`);
   }
 
+  // Everything that would be copied: the skills tree, every adapter and the licence files.
+  const licenceFiles = readdirSync(checkoutDir, { withFileTypes: true }).filter((e) => LICENSE_FILE.test(e.name));
+  assertRegularTree(source);
+  for (const adapter of directories(join(checkoutDir, 'adapters'))) assertRegularTree(join(checkoutDir, 'adapters', adapter));
+  for (const entry of licenceFiles) assertRegularTree(join(checkoutDir, entry.name));
+
   const parent = dirname(resolve(skillsDir));
   mkdirSync(parent, { recursive: true });
   const staging = mkdtempSync(join(parent, '.skills-staging-'));
@@ -179,15 +201,15 @@ export function layoutCatalog(checkoutDir, skillsDir, sha, options = {}) {
     for (const adapter of directories(join(checkoutDir, 'adapters'))) {
       cpSync(join(checkoutDir, 'adapters', adapter), join(staging, ADAPTERS_DIR, adapter), { recursive: true, filter: vendoredOnly });
     }
-    for (const entry of readdirSync(checkoutDir, { withFileTypes: true })) {
-      if (entry.isFile() && LICENSE_FILE.test(entry.name)) cpSync(join(checkoutDir, entry.name), join(staging, entry.name));
+    for (const entry of licenceFiles) {
+      if (entry.isFile()) cpSync(join(checkoutDir, entry.name), join(staging, entry.name));
     }
     writeFileSync(join(staging, 'PINNED_VERSION'), `${sha}\n`);
     if (options.bootstrap) {
       writeFileSync(
         join(staging, BOOTSTRAP_FILE),
-        `${sha} is a bootstrap pin: artemis had no release record (releases/${sha}.json) for it when it was vendored with --bootstrap.\n` +
-          'Move the pin to a sha `artemis release` checked and `artemis approve` approved; that pin removes this file.\n'
+        `${sha} is a bootstrap pin: it has no artemis release record (releases/${sha}.json) and was pinned with --bootstrap.\n` +
+          'Pinning a sha that `artemis release` checked and `artemis approve` approved removes this file.\n'
       );
     }
 

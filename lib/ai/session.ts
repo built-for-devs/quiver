@@ -168,6 +168,16 @@ const OUTPUT_INSTRUCTIONS = `When you produce a complete piece of work (copy, st
 This signals to the UI to show the one-click artifact save button. Replace {type} with the artifact type and {title} with a suggested title for this work.`;
 
 // --- Main Assembly ---
+/**
+ * The vendored Artemis skills are written for an agent that has Quiver's MCP
+ * tools (get_context, save_artifact, create_decision, run_finished and so
+ * on). An in-app session calls the model with no tools, so the skills'
+ * tool steps cannot run here. This note goes above the skills in every
+ * session prompt.
+ */
+export const SKILL_SESSION_NOTE =
+  'These frameworks are written for an agent connected to Quiver over MCP, so they mention tools such as get_context, get_skill, get_rubric, save_artifact, create_decision and run_finished. This session has no tools: do not call them, describe calling them, or wait for their results. The product context, research and history they would fetch are already above. Follow the method, then produce the deliverable in your reply; where a step says to raise a decision, end with the question for the person instead. The person saves the result as an artifact in the app.';
+
 export async function assembleSystemPrompt(
   options: AssemblePromptOptions
 ): Promise<AssembledPrompt> {
@@ -221,8 +231,8 @@ export async function assembleSystemPrompt(
   const contextSection = buildContextSection(context);
   if (contextSection) sections.push(contextSection);
 
-  // 3. Skill frameworks
-  sections.push(`# Skill Frameworks\n\n${skillContent}`);
+  // 3. Skill frameworks, with the in-app note first (SKILL_SESSION_NOTE).
+  sections.push(`# Skill Frameworks\n\n${SKILL_SESSION_NOTE}\n\n${skillContent}`);
 
   // 4. Performance history (create mode only)
   if (options.mode === 'create' && options.artifactType) {
