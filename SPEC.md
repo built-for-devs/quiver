@@ -597,7 +597,7 @@ Every MCP tool call, prompt and resource read passes these caps before its handl
 
 `get_door_limits` shows them; `set_door_limits` changes them (`reset: true` restores the defaults). They are stored under the `doorLimits` workspace setting. A call refused by one cap spends nothing on the others. The counters are kept in each server process's memory, so each process (and each serverless instance) enforces its own caps.
 
-`/api/mcp` also refuses a request body over 5,000,000 bytes before parsing it (413), answers a body that is not JSON with a JSON-RPC parse error, and answers a client with more than 30 failed authentications in a minute with 429 for the rest of that minute.
+`/api/mcp` also refuses a request body over 5,000,000 bytes before parsing it (413), answers a body that is not JSON with a JSON-RPC parse error, and answers a wrong token from a client with more than 30 failed authentications in a minute with 429 for the rest of that minute. A valid token is never throttled. The client is the address the platform reports; X-Forwarded-For and X-Real-IP count only when `MCP_TRUST_PROXY_HEADERS` is `true`. A request with no client address is not throttled.
 
 ### `propose_context_update` vs `apply_context_update`
 

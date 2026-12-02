@@ -7,18 +7,23 @@
  *     Content-Length declares more than the cap or as soon as the stream
  *     passes it, so an oversized body is never buffered whole or parsed.
  *   - `authThrottled` / `recordAuthFailure`: at most AUTH_FAILURES_PER_MINUTE
- *     failed authentications per client a minute; past that the client gets
- *     429 for the rest of the minute, whatever token it sends.
+ *     failed authentications per client a minute; past that a wrong token
+ *     from the client gets 429 for the rest of the minute. The route checks
+ *     the token first, so a valid token is never throttled, and only
+ *     failures are counted.
  *   - `shortSecretWarnings`: bearer secrets shorter than MIN_SECRET_CHARS,
  *     logged once per process.
  *
- * What it reads from: the request, MCP_AUTH_SECRET and MCP_READONLY_SECRET,
- *   and the in-memory counters (lib/mcp/door-counter.ts).
+ * What it reads from: the request, MCP_AUTH_SECRET, MCP_READONLY_SECRET,
+ *   MCP_TRUST_PROXY_HEADERS and the in-memory counters (lib/mcp/door-counter.ts).
  *
  * Edge cases:
- *   - The client is the first X-Forwarded-For address, else X-Real-IP, else
- *     one shared bucket. Behind a proxy that does not set them, every client
- *     shares the bucket.
+ *   - The client is the address the platform reports (`request.ip`, set by
+ *     Vercel). X-Forwarded-For and X-Real-IP are read only when
+ *     MCP_TRUST_PROXY_HEADERS is `true`, because any caller can send them; set
+ *     it only behind a proxy that overwrites them. A client with no address
+ *     is not throttled: there is no shared bucket an attacker could fill to
+ *     lock everyone else out.
  *   - Counters are per process, like the door limits: a guardrail against
  *     guessing, not a guarantee.
  */
@@ -56,9 +61,15 @@ export async function readCappedBody(request: Request, maxBytes: number): Promis
   return { ok: true, text: new TextDecoder().decode(bytes) };
 }
 
-export function clientKey(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
-  return forwarded || request.headers.get('x-real-ip')?.trim() || 'unknown';
+/** The client's address for the throttle, or null when it cannot be told. */
+export function clientKey(request: Request, env: Record<string, string | undefined> = process.env): string | null {
+  if (env.MCP_TRUST_PROXY_HEADERS === 'true') {
+    const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+    const realIp = request.headers.get('x-real-ip')?.trim();
+    if (forwarded || realIp) return forwarded || realIp || null;
+  }
+  const platformIp = (request as Request & { ip?: unknown }).ip;
+  return typeof platformIp === 'string' && platformIp.trim() ? platformIp.trim() : null;
 }
 
 function failureKey(client: string, now: number): string {

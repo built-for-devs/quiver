@@ -523,18 +523,61 @@ describe('request hardening', () => {
     expect(mockHandleRequest).not.toHaveBeenCalled();
   });
 
-  it('throttles repeated failed authentication from one client', async () => {
-    const wrong = () => POST(new Request('http://localhost/api/mcp', { method: 'POST', headers: { Authorization: 'Bearer nope', 'x-forwarded-for': '203.0.113.9' }, body: '{}' }));
-    const statuses: number[] = [];
-    for (let i = 0; i < 32; i++) statuses.push((await wrong()).status);
-    expect(statuses.slice(0, 30).every((s) => s === 401)).toBe(true);
-    expect(statuses[31]).toBe(429);
-    // The throttle holds even for the right token from that client, for the minute.
-    const right = await POST(new Request('http://localhost/api/mcp', { method: 'POST', headers: { ...auth, 'x-forwarded-for': '203.0.113.9' }, body: '{}' }));
-    expect(right.status).toBe(429);
-    // Another client is unaffected.
-    const other = await POST(new Request('http://localhost/api/mcp', { method: 'POST', headers: { ...auth, 'x-forwarded-for': '198.51.100.7' }, body: '{}' }));
-    expect(other.status).toBe(200);
+  /** A request as the platform hands it over: NextRequest carries the client address as `ip`. */
+  const fromClient = (token: string, opts: { ip?: string; forwardedFor?: string } = {}) => {
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+    if (opts.forwardedFor) headers['x-forwarded-for'] = opts.forwardedFor;
+    const request = new Request('http://localhost/api/mcp', { method: 'POST', headers, body: '{}' });
+    return POST(opts.ip ? Object.assign(request, { ip: opts.ip }) : request);
+  };
+
+  describe('failed-authentication throttle', () => {
+    afterEach(() => {
+      delete process.env.MCP_TRUST_PROXY_HEADERS;
+    });
+
+    it('throttles a client after 30 failures in a minute, by its platform address', async () => {
+      const statuses: number[] = [];
+      for (let i = 0; i < 31; i++) statuses.push((await fromClient('nope', { ip: '203.0.113.9' })).status);
+      expect(statuses.slice(0, 30).every((s) => s === 401)).toBe(true);
+      expect(statuses[30]).toBe(429);
+      // A forged X-Forwarded-For does not get a fresh bucket while proxy headers are not trusted.
+      expect((await fromClient('nope', { ip: '203.0.113.9', forwardedFor: '198.51.100.1' })).status).toBe(429);
+      // Another client is unaffected.
+      expect((await fromClient('nope', { ip: '198.51.100.7' })).status).toBe(401);
+    });
+
+    it('never throttles a valid token, so failures from the same address cannot lock its owner out', async () => {
+      for (let i = 0; i < 40; i++) await fromClient('nope', { ip: '203.0.113.9' });
+      expect((await fromClient('nope', { ip: '203.0.113.9' })).status).toBe(429);
+      expect((await fromClient('full-secret-123', { ip: '203.0.113.9' })).status).toBe(200);
+    });
+
+    it('does not put unidentified clients in one shared bucket', async () => {
+      // No platform address and proxy headers not trusted: the client is unknown, and is not throttled as a group.
+      for (let i = 0; i < 40; i++) await fromClient('nope', { forwardedFor: '203.0.113.9' });
+      expect((await fromClient('nope')).status).toBe(401);
+      expect((await fromClient('nope', { forwardedFor: '198.51.100.7' })).status).toBe(401);
+    });
+
+    it('reads X-Forwarded-For only when MCP_TRUST_PROXY_HEADERS is true', async () => {
+      const { clientKey } = await import('@/lib/mcp/http-guard');
+      const behindProxy = Object.assign(
+        new Request('http://localhost/api/mcp', { headers: { 'x-forwarded-for': '203.0.113.9, 10.0.0.1', 'x-real-ip': '198.51.100.2' } }),
+        { ip: '10.0.0.1' }
+      );
+      expect(clientKey(behindProxy, {})).toBe('10.0.0.1');
+      expect(clientKey(behindProxy, { MCP_TRUST_PROXY_HEADERS: 'true' })).toBe('203.0.113.9');
+      const realIpOnly = new Request('http://localhost/api/mcp', { headers: { 'x-real-ip': '198.51.100.2' } });
+      expect(clientKey(realIpOnly, { MCP_TRUST_PROXY_HEADERS: 'true' })).toBe('198.51.100.2');
+      expect(clientKey(realIpOnly, {})).toBeNull();
+
+      process.env.MCP_TRUST_PROXY_HEADERS = 'true';
+      for (let i = 0; i < 30; i++) await fromClient('nope', { forwardedFor: '203.0.113.9' });
+      expect((await fromClient('nope', { forwardedFor: '203.0.113.9' })).status).toBe(429);
+      expect((await fromClient('nope', { forwardedFor: '198.51.100.7' })).status).toBe(401);
+      expect((await fromClient('full-secret-123', { forwardedFor: '203.0.113.9' })).status).toBe(200);
+    });
   });
 
   it('warns once when a bearer secret is shorter than 32 characters', async () => {

@@ -150,16 +150,18 @@ function rpcError(status: number, code: number, message: string): Response {
 
 async function handleRequest(request: Request): Promise<Response> {
   warnShortSecretsOnce();
-  const client = clientKey(request);
-  if (authThrottled(client)) {
-    return NextResponse.json(
-      { error: 'Too many failed attempts', hint: 'Too many requests with a wrong token from this client. Wait a minute.' },
-      { status: 429, headers: { 'Retry-After': '60' } },
-    );
-  }
+  // The token is checked first: a valid token is never throttled, and only
+  // failures count toward the client's limit.
   const role = authenticate(request);
   if (role === null) {
-    await recordAuthFailure(client);
+    const client = clientKey(request);
+    if (client !== null && authThrottled(client)) {
+      return NextResponse.json(
+        { error: 'Too many failed attempts', hint: 'Too many requests with a wrong token from this client. Wait a minute.' },
+        { status: 429, headers: { 'Retry-After': '60' } },
+      );
+    }
+    if (client !== null) await recordAuthFailure(client);
     return NextResponse.json(
       {
         error: 'Unauthorized',

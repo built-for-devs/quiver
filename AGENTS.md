@@ -180,7 +180,7 @@ Do not pause for: UI components, API routes, lib utilities, types, bug fixes, de
 ### MCP door limit decisions
 
 - `registerAllTools` wraps the server with `enforceDoorLimits` (`lib/mcp/door-limits.ts`) before any group registers, so every tool, prompt and resource handler passes the caps first; the per-minute door and `get_skill_per_day` count per key (`key:full`, `key:readonly`). The caps are guardrails, not a security boundary. Prompts and resource reads are wrapped too but count only toward the per-minute cap: they are reads, so the daily doors do not apply.
-- `app/api/mcp/route.ts` reads the body once through `readCappedBody` (`lib/mcp/http-guard.ts`, `MAX_MCP_REQUEST_BYTES`), parses it once and passes `parsedBody` to the transport; failed authentication is throttled per client.
+- `app/api/mcp/route.ts` reads the body once through `readCappedBody` (`lib/mcp/http-guard.ts`, `MAX_MCP_REQUEST_BYTES`), parses it once and passes `parsedBody` to the transport; failed authentication is throttled per client after the token check, so a valid token is never throttled; the client is `request.ip`, or X-Forwarded-For only when `MCP_TRUST_PROXY_HEADERS=true`.
 - `lib/db/workspace-settings.ts` key `doorLimits` is written only by `setDoorLimits`. Counters are in-memory per process (`lib/mcp/door-counter.ts`), like `publicContentLimiter`.
 - A new tool that takes a long body with no cap of its own belongs in `TOOL_ARGUMENT_BYTE_OVERRIDES`; a new bookkeeping tool that must work at the write cap belongs in `WRITE_DOOR_EXEMPT_TOOLS`.
 

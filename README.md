@@ -187,6 +187,8 @@ The Next.js app serves Streamable HTTP at `https://<your-domain>/api/mcp`. **Set
 
 To share read access without write access, set `MCP_READONLY_SECRET` too. A client that sends that token sees only the read tools listed in [`mcp/lib/read-only-tools.ts`](mcp/lib/read-only-tools.ts), and any other `tools/call` gets a 403. Without either secret, nothing outside local development gets in.
 
+After 30 requests with a wrong token in a minute, the endpoint answers that client with 429 until the minute ends. A valid token is never refused this way. The client is the address the hosting platform reports (Vercel sets it). If you run Quiver behind your own reverse proxy that overwrites `X-Forwarded-For`, set `MCP_TRUST_PROXY_HEADERS=true` so the throttle reads that header instead. Leave it unset otherwise, because any caller can send that header.
+
 `propose_context_update` queues a change for review. `apply_context_update` changes the active context immediately and creates a version, so use it only when a person has directed the change. Connect only clients you trust. The tool groups are defined in [`mcp/tools`](mcp/tools).
 
 ## Built with
