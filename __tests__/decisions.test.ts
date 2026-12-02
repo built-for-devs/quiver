@@ -75,9 +75,12 @@ describe('newDecisionSchema', () => {
     if (!big.success) expect(big.error.issues.some((i) => i.path.join('.') === 'action.params')).toBe(true);
   });
 
-  it('accepts only http(s) evidence links and bounded scores', () => {
+  it('accepts only http(s) evidence links and scores out of 10', () => {
     expect(newDecisionSchema.safeParse({ question: 'q', evidenceUrl: 'javascript:alert(1)' }).success).toBe(false);
-    expect(newDecisionSchema.safeParse({ question: 'q', score: 101 }).success).toBe(false);
+    expect(newDecisionSchema.safeParse({ question: 'q', score: 8.4 }).success).toBe(true);
+    expect(newDecisionSchema.safeParse({ question: 'q', score: 10 }).success).toBe(true);
+    expect(newDecisionSchema.safeParse({ question: 'q', score: 10.1 }).success).toBe(false);
+    expect(newDecisionSchema.safeParse({ question: 'q', score: 66.7 }).success).toBe(false);
   });
 });
 
@@ -117,11 +120,12 @@ describe('idempotency keys', () => {
     expect(buildDecisionKey({ question: 'ship it?', artifactId: 'a1' })).not.toBe(a);
   });
 
-  it('reserves auto: and # for derived keys', () => {
+  it('reserves auto:, #, score: and :lock-expired for keys Quiver builds', () => {
     expect(callerKeyError(undefined)).toBeNull();
     expect(callerKeyError('run-1:art-1')).toBeNull();
-    expect(callerKeyError('auto:mine')).toMatch(/reserved/);
-    expect(callerKeyError('plan#2')).toMatch(/reserved/);
+    for (const key of ['auto:mine', 'plan#2', 'score:a1:between', 'SCORE:a1:x', 'run-9:lock-expired']) {
+      expect(callerKeyError(key), key).toMatch(/reserved/);
+    }
   });
 });
 
@@ -262,10 +266,12 @@ describe('raiseDecision', () => {
     expect(db.decision.create).not.toHaveBeenCalled();
   });
 
-  it('keeps keys the server builds, such as score:<artifact id>:<outcome> and <run id>:lock-expired', async () => {
+  it('refuses a server-built key from a caller, and keeps it from server code', async () => {
+    expect(await raiseDecision({ question: 'Ship it?', artifactId: 'a1', idempotencyKey: 'score:a1:between' }, 'mcp')).toMatchObject({ ok: false, status: 400 });
+    expect(db.decision.create).not.toHaveBeenCalled();
     db.decision.findFirst.mockResolvedValue(null);
     db.decision.create.mockResolvedValue(ROW);
-    expect(await raiseDecision({ question: 'Ship it?', artifactId: 'a1', idempotencyKey: 'score:a1:between' }, 'mcp')).toMatchObject({ ok: true });
+    expect(await raiseDecision({ question: 'Ship it?', artifactId: 'a1', idempotencyKey: 'score:a1:between' }, 'mcp', { serverKey: true })).toMatchObject({ ok: true });
     expect(db.decision.create).toHaveBeenLastCalledWith({ data: expect.objectContaining({ idempotencyKey: 'score:a1:between' }) });
     expect(await raiseSystemDecision('lock_expired', { type: 'answer', question: 'Lock?', idempotencyKey: 'run-9:lock-expired' }, 'mcp')).toMatchObject({ ok: true });
     expect(db.decision.create).toHaveBeenLastCalledWith({ data: expect.objectContaining({ idempotencyKey: 'run-9:lock-expired' }) });
@@ -355,11 +361,11 @@ describe('MCP decision tools', () => {
     expect(db.decision.create).not.toHaveBeenCalled();
   });
 
-  it('create_decision refuses a caller key that starts with auto: or contains #', async () => {
-    for (const key of ['auto:mine', 'plan#2']) {
+  it('create_decision refuses a caller key Quiver reserves', async () => {
+    for (const key of ['auto:mine', 'plan#2', 'score:a1:between', 'run-1:lock-expired']) {
       const result = await tools().get('create_decision')!({ question: 'Ship?', idempotency_key: key });
       expect(result.isError).toBe(true);
-      expect(result.content[0].text).toMatch(/idempotency_key .*auto:.*#/);
+      expect(result.content[0].text).toMatch(/idempotency_key .* is reserved/);
     }
     expect(db.decision.create).not.toHaveBeenCalled();
   });

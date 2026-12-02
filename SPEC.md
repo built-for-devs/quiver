@@ -524,7 +524,9 @@ Decisions:
 
 - A decision is a question a skill or the agent puts to a person. Types: `yes_no`, `pick_one` (with two or more `options`), `answer` (free text) and `yes_with_changes`. Any pending decision can also be answered `yes_with_changes` with a note.
 - Lifecycle: `pending`, then `answered` (`answer_decision`), then `done` or `failed` (`complete_decision`, with `result_url` or `error`). Nothing moves backwards, and two answers at once cannot both win.
-- `create_decision` without `idempotency_key` derives a key from the type, question, artifact, content, action and options, and returns the open decision with that key instead of asking twice. Open means pending, or answered too when the decision is about an artifact, content or action. A caller's own `idempotency_key` dedupes across every status, and may not start with `auto:` or contain `#`: those are reserved for derived keys.
+- `create_decision` without `idempotency_key` derives a key from the type, question, artifact, content, action and options, and returns the open decision with that key instead of asking twice. Open means pending, or answered too when the decision is about an artifact, content or action. A caller's own `idempotency_key` dedupes across every status, and may not start with `auto:` or `score:`, end with `:lock-expired` or contain `#`: those are reserved for the keys Quiver builds.
+- `answer_decision` acts for the person: whoever holds the full MCP key can answer any decision. A decision is a real approval only when the agent raising it does not hold that key.
+- A decision's `score` is out of 10.
 - The workspace holds at most 200 pending decisions. Past that, `create_decision` is refused with `pending_decision_cap`. Decisions Quiver raises about its own state, such as a run whose lock expired, are exempt.
 
 ### `propose_context_update` vs `apply_context_update`

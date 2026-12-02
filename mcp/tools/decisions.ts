@@ -70,13 +70,13 @@ export const createDecisionArgs = {
   idempotency_key: z
     .string()
     .optional()
-    .describe('A key per run and artifact; a repeat create with the same key returns the existing decision'),
+    .describe('A key per run and artifact; a repeat create with the same key returns the existing decision. Keys starting "auto:" or "score:", ending ":lock-expired" or containing "#" are reserved for keys Quiver builds.'),
 };
 
 export function registerDecisionTools(server: McpServer) {
   server.tool(
     'create_decision',
-    `Ask a person for a decision. Public actions (publish, send, post, file) always become a decision. The person answers with answer_decision; answered decisions are carried out and closed with complete_decision. The same decision asked twice while the first is still open returns the first one: Quiver keys it on its type, question, artifact, content, action and options. Open means pending, or also answered when the decision is about an artifact, content or action; a recurring question about none of those is asked again once the last one was answered. Pass your own idempotency_key (not starting with "auto:", no "#") to dedupe across every status instead. The workspace holds at most ${PENDING_DECISION_CAP} pending decisions; past that the call is refused with pending_decision_cap.`,
+    `Ask a person for a decision. Public actions (publish, send, post, file) always become a decision. The person answers with answer_decision; answered decisions are carried out and closed with complete_decision. The same decision asked twice while the first is still open returns the first one: Quiver keys it on its type, question, artifact, content, action and options. Open means pending, or also answered when the decision is about an artifact, content or action; a recurring question about none of those is asked again once the last one was answered. Pass your own idempotency_key to dedupe across every status instead. The workspace holds at most ${PENDING_DECISION_CAP} pending decisions; past that the call is refused with pending_decision_cap.`,
     createDecisionArgs,
     async (args) => {
       try {

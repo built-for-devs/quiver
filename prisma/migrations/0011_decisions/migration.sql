@@ -38,3 +38,18 @@ CREATE INDEX "decisions_status_createdAt_idx" ON "decisions"("status", "createdA
 -- CreateIndex
 CREATE INDEX "decisions_createdAt_idx" ON "decisions"("createdAt");
 
+
+-- Row-level security, with no policies: the Data API's anon and
+-- authenticated roles see nothing; the owner (Prisma) bypasses RLS.
+DO $$
+DECLARE
+    t text;
+BEGIN
+    FOREACH t IN ARRAY ARRAY['decisions']
+    LOOP
+        IF to_regclass(format('public.%I', t)) IS NOT NULL THEN
+            EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+        END IF;
+    END LOOP;
+END
+$$;

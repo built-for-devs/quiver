@@ -15,12 +15,11 @@
  * Edge cases:
  *   - A workspace holding PENDING_DECISION_CAP pending decisions gets a named
  *     429 refusal, `pending_decision_cap: …`, from `raiseDecision`.
- *   - `raiseDecision` refuses (400) an idempotency key in its input that
- *     starts with `auto:` or contains `#` (`callerKeyError`), whoever the
- *     caller: those are reserved for the keys Quiver derives, which it builds
- *     here (`deriveKey`) and never reads from input. Keys server code passes,
- *     such as `score:<artifact id>:<outcome>` and `<run id>:lock-expired`, are
- *     neither.
+ *   - `raiseDecision` refuses (400) a reserved idempotency key in its input
+ *     (`callerKeyError`: `auto:`, `#`, `score:`, `:lock-expired`), whoever the
+ *     caller. Quiver builds those keys itself: derived keys here
+ *     (`deriveKey`), and `score:<artifact id>:<outcome>` and
+ *     `<run id>:lock-expired` in server code, which passes `serverKey: true`.
  *   - A system decision (`raiseSystemDecision`) skips the pending cap. When it
  *     still cannot be created, the question is logged as an error so a dead
  *     run is never silent.
@@ -74,13 +73,15 @@ export async function raiseDecision(
   /**
    * Server-only; never derived from tool input. `deriveKey`: with no
    * idempotency key in the input, store the decision under the key Quiver
-   * derives from its fields. `system`: skip the pending cap.
+   * derives from its fields. `system`: skip the pending cap. `serverKey`:
+   * the idempotency key was built by server code, so a reserved form is
+   * allowed.
    */
-  options: { system?: boolean; deriveKey?: boolean } = {}
+  options: { system?: boolean; deriveKey?: boolean; serverKey?: boolean } = {}
 ): Promise<Raised> {
   const parsed = newDecisionSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, status: 400, error: zodMessage(parsed.error.issues) };
-  const keyError = callerKeyError(parsed.data.idempotencyKey);
+  const keyError = options.serverKey === true ? null : callerKeyError(parsed.data.idempotencyKey);
   if (keyError) return { ok: false, status: 400, error: keyError };
   const derive = options.deriveKey === true && parsed.data.idempotencyKey === undefined;
   const input = derive ? { ...parsed.data, idempotencyKey: buildDecisionKey(parsed.data) } : parsed.data;
@@ -105,7 +106,7 @@ export type SystemDecisionKind = (typeof SYSTEM_DECISION_KINDS)[number];
 export async function raiseSystemDecision(kind: SystemDecisionKind, raw: unknown, actorId: string): Promise<Raised> {
   let result: Raised;
   try {
-    result = await raiseDecision(raw, actorId, { system: true });
+    result = await raiseDecision(raw, actorId, { system: true, serverKey: true });
   } catch (err) {
     result = { ok: false, status: 409, error: err instanceof Error ? err.message : 'Failed to raise the decision' };
   }

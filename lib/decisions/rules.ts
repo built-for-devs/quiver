@@ -74,7 +74,8 @@ export const newDecisionSchema = z
     evidenceUrl: httpUrl.optional(),
     recommend: z.string().max(300).optional(),
     reason: z.string().max(MAX_DECISION_TEXT_CHARS).optional(),
-    score: z.number().finite().min(0).max(100).optional(),
+    /** The rubric score out of 10 (rubric total / max * 10), as the rubrics and conventions put it. */
+    score: z.number().finite().min(0).max(10).optional(),
     options: z.array(optionSchema).max(MAX_OPTIONS).optional(),
     action: z
       .object({ skill: z.string().trim().min(1).max(100), params: z.record(z.string(), z.unknown()).optional() })
