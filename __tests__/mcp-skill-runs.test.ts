@@ -181,6 +181,17 @@ describe('save tools carry run_id', () => {
     expect(h.createArtifact).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run_1' }));
   });
 
+  it('save_artifact and save_content refuse a run that is no longer running', async () => {
+    h.getRun.mockResolvedValue({ id: 'run_1', job: 'j', skill: 'positioning-memo', status: 'done', host: 'claude-app' });
+    const artifact = await call('save_artifact', { title: 'Memo', type: 'other', content: '# Memo', run_id: 'run_1' });
+    expect(artifact.isError).toBe(true);
+    expect(artifact.text).toMatch(/Run 'run_1' is done/);
+    const content = await call('save_content', { title: 'Post', body: 'Body', content_type: 'blog_post', status: 'draft', run_id: 'run_1' });
+    expect(content.isError).toBe(true);
+    expect(h.createArtifact).not.toHaveBeenCalled();
+    expect(h.createContentPiece).not.toHaveBeenCalled();
+  });
+
   it('save_artifact refuses a run that is not in the workspace', async () => {
     h.getRun.mockResolvedValue(null);
     const { isError, text } = await call('save_artifact', { title: 'Memo', type: 'positioning', content: '# Memo', run_id: 'run_x' });
