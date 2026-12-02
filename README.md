@@ -187,7 +187,21 @@ The Next.js app serves Streamable HTTP at `https://<your-domain>/api/mcp`. **Set
 
 To share read access without write access, set `MCP_READONLY_SECRET` too. A client that sends that token sees only the read tools listed in [`mcp/lib/read-only-tools.ts`](mcp/lib/read-only-tools.ts), and any other `tools/call` gets a 403. Without either secret, nothing outside local development gets in.
 
-After 30 requests with a wrong token in a minute, the endpoint answers that client with 429 until the minute ends. A valid token is never refused this way. The client is the address the hosting platform reports (Vercel sets it). If you run Quiver behind your own reverse proxy that overwrites `X-Forwarded-For`, set `MCP_TRUST_PROXY_HEADERS=true` so the throttle reads that header instead. Leave it unset otherwise, because any caller can send that header.
+After 30 requests with a wrong token in a minute, the endpoint answers that client with 429 until the minute ends. A valid token is never refused this way. The client is the address the hosting platform reports, which Vercel sets.
+
+**A self-hosted install behind `next start` has no brute-force limit unless you set `MCP_TRUST_PROXY_HEADERS=true`.** `next start` does not report a client address, and Quiver does not throttle requests it cannot attribute. A long random `MCP_AUTH_SECRET` is then the only protection against guessing.
+
+To turn the limit on, put Quiver behind a reverse proxy that **overwrites** `X-Forwarded-For` with the address it received the request from, then set `MCP_TRUST_PROXY_HEADERS=true`. The proxy must replace the header, not append to it: the throttle reads the first address in the header, and an appended header still starts with whatever the caller sent. In nginx:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Real-IP $remote_addr;
+}
+```
+
+Do not use `$proxy_add_x_forwarded_for`, which appends. Leave `MCP_TRUST_PROXY_HEADERS` unset when nothing in front of Quiver overwrites the header, because any caller can send it.
 
 `propose_context_update` queues a change for review. `apply_context_update` changes the active context immediately and creates a version, so use it only when a person has directed the change. Connect only clients you trust. The tool groups are defined in [`mcp/tools`](mcp/tools).
 
