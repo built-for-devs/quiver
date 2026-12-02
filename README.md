@@ -39,7 +39,7 @@ For a production deployment, follow [Self-hosting](#self-hosting). For a local c
    npx prisma migrate deploy
    ```
 
-5. Open `/login` on your deployment, create the first account, and complete onboarding. That account becomes the admin.
+5. Open `/login` on your deployment, select **Create account**, and complete onboarding. That account becomes the admin.
 
 ## What a session does
 
@@ -83,16 +83,16 @@ You need a [Supabase](https://supabase.com) project (Postgres and Auth), an [Ant
 1. Fork this repository. Create a Supabase project and collect its connection strings, project URL and API keys.
 2. Generate a share-link secret with `openssl rand -base64 32`. Set the [environment variables](#environment-variables) on your Vercel project. In Supabase Auth URL Configuration, set **Site URL** to your deployment URL.
 3. Use the **Deploy with Vercel** button above, or import your fork into Vercel. Set `NEXT_PUBLIC_APP_URL` to your deployment URL.
-4. From a checkout of your fork, with `DATABASE_URL` and `DIRECT_URL` set for that Supabase project, apply the migrations:
+4. From a checkout of your fork, set `DATABASE_URL` and `DIRECT_URL` for that Supabase project. On an IPv4-only network, use the Supabase **Session pooler** connection string (port 5432) for `DIRECT_URL` instead of **Direct connection**. Then apply the migrations:
 
    ```bash
    npm ci
    npx prisma migrate deploy
    ```
 
-5. Open the deployment. While no account exists, the login page offers **Create the first account**. That account becomes the admin. Complete onboarding to create the first product-context version. Create the account before you share the URL. Once any account exists, the bootstrap door closes, and other people join by invitation.
+5. Open the deployment. While no account exists, the login page offers **Create account**. That account becomes the admin. Complete onboarding to create the first product-context version. Create the account before you share the URL. Once any account exists, the bootstrap door closes, and other people join by invitation.
 
-If the login page does not offer **Create the first account**, check that the Supabase Auth directory is empty and that every environment variable points at the same Supabase project.
+If the login page does not offer **Create account**, check that the Supabase Auth directory is empty and that every environment variable points at the same Supabase project.
 
 For local development, see [Development](#development) and [CONTRIBUTING.md](CONTRIBUTING.md). Do not commit environment files with credentials, and never expose the Supabase service-role key in client-side code.
 
@@ -100,13 +100,7 @@ For local development, see [Development](#development) and [CONTRIBUTING.md](CON
 
 Quiver's server reads team membership and context versions through the Supabase Data API. Migration `0009_grant_middleware_reads` grants `SELECT` on `team_members` and `context_versions` to `service_role` when that role exists, which is the case on Supabase.
 
-If your database was migrated before that migration was applied, first sign-in can show **No Access**, and the server logs a permission error. In that case, run this in the Supabase SQL Editor:
-
-```sql
-grant select on table public.team_members, public.context_versions to service_role;
-```
-
-Grant only `SELECT` to `service_role`. Do not grant access to `anon` or `authenticated` to work around the error. After you fix the grants, reload the app and continue onboarding. Do not create a second account.
+If first sign-in shows **No Access** and the server logs a database permission error, run `npx prisma migrate deploy` as in step 4 to apply any pending migrations, including these grants. Then reload the app and continue onboarding. Do not create a second account.
 
 ## Environment variables
 
