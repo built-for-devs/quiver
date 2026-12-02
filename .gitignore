@@ -43,7 +43,6 @@ next-env.d.ts
 
 # subpackages
 mcp/node_modules
-mcp/package-lock.json
 
 # local tools / docs
 docs/
