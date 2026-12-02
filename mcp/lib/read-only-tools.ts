@@ -55,6 +55,8 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   // Decisions
   'list_decisions',
   'get_decision',
+  // Integrations config
+  'get_integrations',
 ]);
 
 type RegisterFn = (name: string, ...rest: unknown[]) => RegisteredTool;

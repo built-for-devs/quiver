@@ -101,6 +101,9 @@ const EXPECTED_TOOLS = [
   'get_decision',
   'answer_decision',
   'complete_decision',
+  // Integration tools (2)
+  'get_integrations',
+  'set_integrations',
 ] as const;
 
 describe('MCP tool registration', () => {

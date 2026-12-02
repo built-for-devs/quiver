@@ -514,6 +514,10 @@ Decisions:
 - `answer_decision`
 - `complete_decision`
 
+Integrations config:
+- `get_integrations`
+- `set_integrations`
+
 ### Rubrics and artifact scores
 
 - A rubric is an artifact of type `rubric` whose content is JSON: `output_type`, optional `audience`, `dimensions` (each with what a 0, 2, 4 and 5 look like), `sure_yes`, `sure_no`, `high`, `low` and `shape_prompt`. Every artifact write (MCP and REST) refuses a rubric body that does not parse and stores a valid one normalized (`lib/artifacts/rubric.ts`).
@@ -528,6 +532,12 @@ Decisions:
 - `answer_decision` acts for the person: whoever holds the full MCP key can answer any decision. A decision is a real approval only when the agent raising it does not hold that key.
 - A decision's `score` is out of 10.
 - The workspace holds at most 200 pending decisions. Past that, `create_decision` is refused with `pending_decision_cap`. Decisions Quiver raises about its own state, such as a run whose lock expired, are exempt.
+
+### Integrations config
+
+- For each category of tool (`crm`, `analytics`, `email`, `tracker` and so on), the tool the workspace uses and a field mapping from the names a skill uses to the names in that tool: `{ "crm": { "tool": "attio", "fields": { "lifecycle_stage": "stage" } } }`. Adapters read it with `get_integrations` before calling a tool.
+- `set_integrations` sets or removes one category. Categories and tools are lowercase slugs; a mapping value that looks like a key or token is refused, because credentials never belong in this config.
+- It is stored under the `integrations` key of `workspace_settings`, a key/value table for workspace-wide settings that MCP tools change at runtime.
 
 ### `propose_context_update` vs `apply_context_update`
 
