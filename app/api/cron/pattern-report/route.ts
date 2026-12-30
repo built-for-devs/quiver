@@ -1,10 +1,13 @@
 /**
  * Cron Route — /api/cron/pattern-report
  *
- * What it does: Vercel cron handler that triggers monthly pattern report
- *   generation. Invoked at 00:00 on the first of each month (0 0 1 * *).
+ * What it does: Scheduled handler that triggers monthly pattern report
+ *   generation. Invoked at 00:00 UTC on the first of each month (0 0 1 * *) by
+ *   Vercel Cron (vercel.json), the Netlify scheduled function
+ *   (netlify/functions/pattern-report.mjs) or `quiver cron pattern-report`
+ *   (Railway, Docker; scripts/run-cron.mjs).
  *
- * Auth: Vercel sends the CRON_SECRET as a Bearer token in the Authorization
+ * Auth: the caller sends the CRON_SECRET as a Bearer token in the Authorization
  *   header. If the token is missing or wrong, responds 401. In development
  *   with no CRON_SECRET set, auth is skipped with a warning.
  *
@@ -21,6 +24,11 @@
 import { NextResponse } from 'next/server';
 import { generatePatternReport } from '@/lib/ai/pattern-report';
 import { createNotificationsForAllMembers } from '@/lib/db/notifications';
+
+// Never prerender: built without CRON_SECRET (Docker, a Netlify build without
+// it), Next would otherwise bake the "not configured" answer into a static
+// file and serve it forever, so the job would never run.
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request): Promise<NextResponse> {
   // -------------------------------------------------------------------------

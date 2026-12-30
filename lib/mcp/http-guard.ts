@@ -18,10 +18,12 @@
  *   MCP_TRUST_PROXY_HEADERS and the in-memory counters (lib/mcp/door-counter.ts).
  *
  * Edge cases:
- *   - The client is the address the platform reports (`request.ip`, set by
- *     Vercel). X-Forwarded-For and X-Real-IP are read only when
- *     MCP_TRUST_PROXY_HEADERS is `true`, because any caller can send them; set
- *     it only behind a proxy that overwrites them. A client with no address
+ *   - The client is the address the platform reports: on Vercel, Netlify and
+ *     Railway the header that host sets from the connection
+ *     (lib/net/client-ip.ts), else `request.ip`. X-Forwarded-For and X-Real-IP
+ *     are read on any other host only when MCP_TRUST_PROXY_HEADERS is `true`,
+ *     because any caller can send them; set it only behind a proxy that
+ *     overwrites them. A client with no address
  *     is not throttled: there is no shared bucket an attacker could fill to
  *     lock everyone else out.
  *   - Counters are per process, like the door limits: a guardrail against
@@ -29,6 +31,7 @@
  */
 
 import { isFull, takeSlot } from '@/lib/mcp/door-counter';
+import { platformClientIp } from '@/lib/net/client-ip';
 
 export const AUTH_FAILURES_PER_MINUTE = 30;
 export const MIN_SECRET_CHARS = 32;
@@ -68,6 +71,8 @@ export function clientKey(request: Request, env: Record<string, string | undefin
     const realIp = request.headers.get('x-real-ip')?.trim();
     if (forwarded || realIp) return forwarded || realIp || null;
   }
+  const hosted = platformClientIp(request, env);
+  if (hosted) return hosted;
   const platformIp = (request as Request & { ip?: unknown }).ip;
   return typeof platformIp === 'string' && platformIp.trim() ? platformIp.trim() : null;
 }

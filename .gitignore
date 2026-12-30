@@ -48,3 +48,7 @@ mcp/node_modules
 docs/
 
 .worktrees/
+
+# hosting tools
+.netlify
+.vercel

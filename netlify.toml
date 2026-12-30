@@ -1,0 +1,33 @@
+# Netlify configuration. Guide: docs/self-hosting.md#netlify
+#
+# Netlify builds Next.js with its OpenNext adapter; nothing else needs listing
+# here. The monthly pattern report runs from netlify/functions/pattern-report.mjs
+# because Netlify does not read vercel.json.
+#
+# Variables set here are build-time only. Set the app's runtime values in
+# Site configuration -> Environment variables (the Deploy to Netlify button
+# asks for them, from [template.environment] below).
+
+[build]
+  command = "npm run build"
+
+[build.environment]
+  # The version CI tests.
+  NODE_VERSION = "24"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+[functions]
+  # Lets the scheduled function import scripts/cron-trigger.mjs.
+  node_bundler = "esbuild"
+
+# Asked for when someone deploys with the Deploy to Netlify button.
+# See the configuration reference in README.md for what each value is.
+[template.environment]
+  DATABASE_URL = "Supabase Transaction pooler URI, with ?pgbouncer=true"
+  DIRECT_URL = "Supabase Session pooler URI (port 5432), for migrations"
+  NEXT_PUBLIC_SUPABASE_URL = "Supabase project URL"
+  NEXT_PUBLIC_SUPABASE_ANON_KEY = "Supabase anon key"
+  SUPABASE_SERVICE_ROLE_KEY = "Supabase service_role key (server-side only)"
+  ANTHROPIC_API_KEY = "Anthropic API key, for in-app AI"
+  NEXT_PUBLIC_APP_URL = "This site's production URL, e.g. https://quiver.example.com"
+  CRON_SECRET = "Random secret for the monthly job: openssl rand -base64 32"

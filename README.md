@@ -45,7 +45,16 @@ See the [editions comparison](https://www.quivergtm.dev/docs/quiver/deployment-a
 
 ## Self-hosting
 
-[Deploy Quiver on Vercel](docs/self-hosting.md) walks through provisioning Supabase, configuring Auth and Vercel, applying migrations, and claiming the first admin account. It also covers upgrades and common setup failures.
+Deploy on the host you already use. The [self-hosting guide](docs/self-hosting.md) walks through provisioning Supabase, applying migrations, deploying, and claiming the first admin account, with a section per host, upgrades and common setup failures.
+
+| Host | Start here | What the repository provides |
+|---|---|---|
+| Vercel | [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fbuilt-for-devs%2Fquiver&env=DATABASE_URL,DIRECT_URL,NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,ANTHROPIC_API_KEY,NEXT_PUBLIC_APP_URL,CRON_SECRET&envDescription=Values%20from%20your%20Supabase%20project%20and%20Anthropic%2C%20see%20the%20configuration%20reference&envLink=https%3A%2F%2Fgithub.com%2Fbuilt-for-devs%2Fquiver%23environment-variables) | [`vercel.json`](vercel.json), with the monthly job. [Guide](docs/self-hosting.md#vercel) |
+| Netlify | [![Deploy to Netlify](https://www.netlify.com/img/deploy/button.svg)](https://app.netlify.com/start/deploy?repository=https://github.com/built-for-devs/quiver) | [`netlify.toml`](netlify.toml) and a [scheduled function](netlify/functions/pattern-report.mjs) for the monthly job. [Guide](docs/self-hosting.md#netlify) |
+| Railway | [Guide](docs/self-hosting.md#railway) | The [`Dockerfile`](Dockerfile), which Railway builds automatically; migrations run as the pre-deploy command. |
+| Docker (Fly.io, Render, Coolify, a VPS) | [Guide](docs/self-hosting.md#docker) | One image with `quiver start`, `quiver migrate` and `quiver cron <job>`. |
+
+Apply the migrations (step 2 of the guide) before the first deploy on Vercel or Netlify.
 
 ### Supabase Data API grants
 
@@ -57,7 +66,7 @@ Copy [`.env.example`](.env.example) to a gitignored root `.env` for local work. 
 
 | Variable | Needed for | Value |
 |---|---|---|
-| `DATABASE_URL` | App and stdio MCP | Prisma runtime connection. On Vercel, use the Supabase **Transaction pooler** URI with `pgbouncer=true` as a query parameter. |
+| `DATABASE_URL` | App and stdio MCP | Prisma runtime connection. Use the Supabase **Transaction pooler** URI with `pgbouncer=true` as a query parameter; it works on every host. |
 | `DIRECT_URL` | Database migrations | Supabase **Direct connection**, or **Session pooler** on port 5432 from an IPv4-only network. Do not use the Transaction pooler for migrations. |
 | `NEXT_PUBLIC_SUPABASE_URL` | Web app | Supabase project URL. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Web app | Supabase public `anon` key. |
@@ -65,7 +74,8 @@ Copy [`.env.example`](.env.example) to a gitignored root `.env` for local work. 
 | `ANTHROPIC_API_KEY` | AI features | Key for sessions, research analysis, and other AI features. |
 | `NEXT_PUBLIC_APP_URL` | Production redirects and discovery | Public app origin. App redirects default to `http://localhost:3000`. |
 | `QUIVER_SHARE_SECRET` | Session share links | Separate random secret. Generate it with `openssl rand -base64 32`. |
-| `CRON_SECRET` | Production pattern reports | Bearer token for `/api/cron/pattern-report`. If it is missing in production, the route returns HTTP 200 with an error body and does not run the report. |
+| `CRON_SECRET` | Production pattern reports | Bearer token for `/api/cron/pattern-report`, sent by Vercel Cron, the Netlify scheduled function or `quiver cron`. If it is missing in production, the route returns HTTP 200 with an error body and does not run the report. |
+| `QUIVER_URL` | Optional, `quiver cron` only | Address the scheduled-job runner calls. Defaults to `NEXT_PUBLIC_APP_URL`; set it when the scheduler should use an internal address. |
 | `MCP_AUTH_SECRET` | Full-access HTTP MCP in production | Bearer token for the full tool set. Generate it with `openssl rand -base64 48`; values under 32 characters trigger a warning. |
 | `MCP_READONLY_SECRET` | Read-only HTTP MCP | Separate bearer token with an explicit tool allowlist. Generate a different value from the full-access token. |
 | `MCP_TRUST_PROXY_HEADERS` | Optional HTTP MCP proxy setup | Set to `true` only behind a proxy that overwrites client IP headers. See [remote HTTP](#remote-http-endpoint). |
@@ -124,7 +134,7 @@ Configure your client's Streamable HTTP connector with `https://<your-domain>/ap
 - Set `MCP_READONLY_SECRET` for clients that should only read. They see the tools in the [read-only allowlist](mcp/lib/read-only-tools.ts) and receive `403` if they call another tool. You can enable read-only access without setting the full-access secret.
 - Without either token configured, the endpoint rejects requests in production. In development, an unset full-access token permits unauthenticated full access, so keep the dev server off untrusted networks.
 
-Vercel supplies a client address for the per-process failed-authentication throttle. Plain `next start` does not, so use the [reverse proxy guidance](docs/self-hosting.md#remote-mcp-behind-a-reverse-proxy) if you serve HTTP MCP from your own Node.js host.
+Vercel, Netlify and Railway supply a client address for the per-process failed-authentication throttle, and Quiver reads each one. Plain `next start` and the Docker image on your own host do not, so use the [reverse proxy guidance](docs/self-hosting.md#remote-mcp-behind-a-reverse-proxy) if you serve HTTP MCP from there.
 
 ## Development
 
