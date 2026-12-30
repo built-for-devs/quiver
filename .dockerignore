@@ -1,0 +1,17 @@
+# Keep the build context small and free of secrets.
+.git
+.github
+node_modules
+.next
+coverage
+mcp/dist
+**/.env
+**/.env*.local
+.env*
+!.env.example
+*.pem
+.DS_Store
+npm-debug.log*
+.vercel
+.netlify
+.railway

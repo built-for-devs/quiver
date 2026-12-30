@@ -1,5 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // The Docker image sets NEXT_OUTPUT=standalone to ship a self-contained
+  // server (.next/standalone/server.js). It stays off everywhere else: Vercel
+  // ignores the folder and Netlify's adapter turns it on by itself.
+  ...(process.env.NEXT_OUTPUT === 'standalone' ? { output: 'standalone' } : {}),
   experimental: {
     // The vendored Artemis catalog (/skills) is read at runtime with fs, and
     // some routes reach it through a computed path the file tracer cannot

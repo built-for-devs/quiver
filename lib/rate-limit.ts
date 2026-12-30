@@ -9,6 +9,8 @@
  * For stronger guarantees, swap to a Redis-backed implementation.
  */
 
+import { platformClientIp } from '@/lib/net/client-ip';
+
 interface RateLimitEntry {
   count: number;
   resetAt: number;
@@ -66,11 +68,13 @@ export class RateLimiter {
 
 /**
  * Extract client IP from request headers.
- * Prefers x-real-ip (set by Vercel from actual connection) over
+ * Prefers the address the hosting platform sets from the connection
+ * (lib/net/client-ip.ts: Vercel, Netlify, Railway), then x-real-ip, then
  * x-forwarded-for (which can be spoofed by the client).
  */
 export function getClientIp(request: Request): string {
   return (
+    platformClientIp(request) ??
     request.headers.get('x-real-ip') ??
     request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
     'unknown'

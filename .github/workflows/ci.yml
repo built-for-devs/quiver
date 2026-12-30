@@ -48,3 +48,62 @@ jobs:
       # Last, because it is the slowest and runs the linter too.
       - name: Build
         run: npm run build
+
+  # Railway and every Docker host run the image from the Dockerfile. Build it,
+  # migrate a real Postgres with it and start it, so a change that breaks the
+  # image (a missing Prisma engine, the catalog, the entry point) fails here.
+  docker:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB: postgresql://postgres:ci@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: >
+          docker build -t quiver
+          --build-arg NEXT_PUBLIC_SUPABASE_URL=https://ci.supabase.co
+          --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=ci-anon-key
+          --build-arg NEXT_PUBLIC_APP_URL=http://localhost:3000
+          .
+
+      # The migrations grant to Supabase's roles; a plain Postgres needs them.
+      - name: Migrate with the image
+        run: |
+          PGPASSWORD=ci psql -h localhost -U postgres -c "create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;"
+          docker run --rm --network host -e DATABASE_URL="$DB" -e DIRECT_URL="$DB" quiver migrate
+
+      - name: Start it and check health, the database and the cron route
+        run: |
+          docker run -d --name quiver --network host \
+            -e DATABASE_URL="$DB" -e DIRECT_URL="$DB" \
+            -e NEXT_PUBLIC_SUPABASE_URL=https://ci.supabase.co \
+            -e NEXT_PUBLIC_SUPABASE_ANON_KEY=ci-anon-key \
+            -e SUPABASE_SERVICE_ROLE_KEY=ci-service-role-key \
+            -e ANTHROPIC_API_KEY=ci-anthropic-key \
+            -e CRON_SECRET=ci-cron-secret \
+            quiver
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:3000/api/health && break
+            sleep 2
+          done
+          curl -fsS http://localhost:3000/api/health
+          # A database read through the Prisma query engine shipped in the image.
+          curl -fsS http://localhost:3000/api/public/content | grep -q '"items"'
+          # The cron route refuses without the secret, and runs with it.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/cron/pattern-report)" = "401"
+          docker exec -e QUIVER_URL=http://127.0.0.1:3000 quiver quiver cron pattern-report
+          docker exec quiver sh -c 'test -f skills/PINNED_VERSION && test -f skills/conventions/SKILL.md'
+
+      - name: Logs on failure
+        if: failure()
+        run: docker logs quiver || true

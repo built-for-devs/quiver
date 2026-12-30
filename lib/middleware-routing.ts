@@ -26,6 +26,10 @@ export const PUBLIC_ROUTES = [
   '/api/public',
   '/api/mcp',
   '/api/auth/bootstrap',
+  // Scheduled jobs carry no session; each cron route checks CRON_SECRET itself.
+  '/api/cron',
+  // Liveness probe for container hosts (Railway, Docker). Reads nothing.
+  '/api/health',
   '/.well-known',
 ];
 

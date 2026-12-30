@@ -88,6 +88,45 @@ describe('Route classification', () => {
 });
 
 describe('Unauthenticated users', () => {
+  it('lets a scheduler reach the cron route without a session (the route checks CRON_SECRET)', () => {
+    const result = resolveRoute({
+      pathname: '/api/cron/pattern-report',
+      user: null,
+      isMember: false,
+      membershipCached: false,
+      onboardingComplete: false,
+      activeContextExists: false,
+      contextQueryFailed: false,
+    });
+    expect(result.action).not.toBe('redirect');
+  });
+
+  it('lets a container health probe reach /api/health without a session', () => {
+    const result = resolveRoute({
+      pathname: '/api/health',
+      user: null,
+      isMember: false,
+      membershipCached: false,
+      onboardingComplete: false,
+      activeContextExists: false,
+      contextQueryFailed: false,
+    });
+    expect(result.action).not.toBe('redirect');
+  });
+
+  it('does not open look-alike paths such as /api/cronjobs', () => {
+    const result = resolveRoute({
+      pathname: '/api/cronjobs',
+      user: null,
+      isMember: false,
+      membershipCached: false,
+      onboardingComplete: false,
+      activeContextExists: false,
+      contextQueryFailed: false,
+    });
+    expect(result).toEqual({ action: 'redirect', to: '/login' });
+  });
+
   it('redirects to /login for protected routes', () => {
     const result = resolveRoute({
       pathname: '/dashboard',

@@ -688,7 +688,7 @@ Build and validation order by dependency:
 
 ## Deploy story
 
-See [Deploy Quiver on Vercel](docs/self-hosting.md) and the [environment variable reference](README.md#environment-variables) for the maintained setup instructions.
+See [Self-host Quiver](docs/self-hosting.md) and the [environment variable reference](README.md#environment-variables) for the maintained setup instructions.
 
 ---
 
