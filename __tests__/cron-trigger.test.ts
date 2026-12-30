@@ -77,10 +77,12 @@ describe('scheduled jobs stay in step on every host', () => {
     }
   });
 
-  it('keeps every cron route dynamic, so a build without CRON_SECRET cannot bake in an error page', () => {
+  it('keeps every cron route dynamic and behind the CRON_SECRET check', () => {
     for (const job of Object.keys(jobs)) {
       const source = readFileSync(join(root, 'app/api/cron', job, 'route.ts'), 'utf8');
       expect(source, `app/api/cron/${job}/route.ts`).toMatch(/export const dynamic = 'force-dynamic'/);
+      // /api/cron is a public route: the secret check is the only gate.
+      expect(source, `app/api/cron/${job}/route.ts`).toMatch(/cronAuthFailure\(request, '[^']+'\)/);
     }
   });
 });

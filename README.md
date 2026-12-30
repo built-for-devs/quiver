@@ -74,7 +74,7 @@ Copy [`.env.example`](.env.example) to a gitignored root `.env` for local work. 
 | `ANTHROPIC_API_KEY` | AI features | Key for sessions, research analysis, and other AI features. |
 | `NEXT_PUBLIC_APP_URL` | Production redirects and discovery | Public app origin. App redirects default to `http://localhost:3000`. |
 | `QUIVER_SHARE_SECRET` | Session share links | Separate random secret. Generate it with `openssl rand -base64 32`. |
-| `CRON_SECRET` | Production pattern reports | Bearer token for `/api/cron/pattern-report`, sent by Vercel Cron, the Netlify scheduled function or `quiver cron`. If it is missing in production, the route returns HTTP 200 with an error body and does not run the report. |
+| `CRON_SECRET` | Production pattern reports | Bearer token for `/api/cron/pattern-report`, sent by Vercel Cron, the Netlify scheduled function or `quiver cron`. If it is missing, in any environment, the route returns HTTP 200 with an error body and does not run the report. |
 | `QUIVER_URL` | Optional, `quiver cron` only | Address the scheduled-job runner calls. Defaults to `NEXT_PUBLIC_APP_URL`; set it when the scheduler should use an internal address. |
 | `MCP_AUTH_SECRET` | Full-access HTTP MCP in production | Bearer token for the full tool set. Generate it with `openssl rand -base64 48`; values under 32 characters trigger a warning. |
 | `MCP_READONLY_SECRET` | Read-only HTTP MCP | Separate bearer token with an explicit tool allowlist. Generate a different value from the full-access token. |

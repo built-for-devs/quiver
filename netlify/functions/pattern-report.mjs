@@ -8,7 +8,7 @@
  *   does (scripts/cron-trigger.mjs).
  *
  * What it reads from: URL (the site's main address, set by Netlify at
- *   runtime) and CRON_SECRET (set it in the site's environment variables with
+ *   runtime), else NEXT_PUBLIC_APP_URL, and CRON_SECRET (set it in the site's environment variables with
  *   the Functions scope).
  *
  * Edge cases:
@@ -28,7 +28,8 @@ const JOB = 'pattern-report';
 
 export default async function handler() {
   const result = await triggerCron(JOB, {
-    baseUrl: process.env.URL,
+    // URL is the site's main address; NEXT_PUBLIC_APP_URL is the fallback.
+    baseUrl: process.env.URL || process.env.NEXT_PUBLIC_APP_URL,
     secret: process.env.CRON_SECRET,
     timeoutMs: 25_000,
   });
